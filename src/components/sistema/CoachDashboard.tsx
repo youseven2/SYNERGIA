@@ -256,6 +256,7 @@ export function CoachDashboard({
   const [reqFeedbackDrafts, setReqFeedbackDrafts] = useState<
     Record<string, { cost: string; deliveryDate: string; response: string }>
   >({});
+  const [zelleReplyDrafts, setZelleReplyDrafts] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (activeTab === "metricas" || activeTab === "menu") {
@@ -298,6 +299,29 @@ export function CoachDashboard({
       auditLogs: [],
     });
     setConfirmClearLogs(false);
+  }
+
+  function handleReplyZelleRequest(requestId: string) {
+    const email = (zelleReplyDrafts[requestId] ?? "").trim();
+    if (!email) return;
+    const target = (state.zelleRequests ?? []).find((z) => z.id === requestId);
+    const updated = (state.zelleRequests ?? []).map((z) =>
+      z.id === requestId
+        ? {
+            ...z,
+            status: "respondido" as const,
+            zelleEmail: email,
+            respondedBy: currentUser?.fullName ?? "Administrador",
+            respondedAt: new Date().toISOString(),
+          }
+        : z
+    );
+    logAndCommit(
+      { ...state, zelleRequests: updated },
+      "MODIFICACION",
+      "Contabilidad y Pagos",
+      `Envió correo Zelle (${email}) a ${target?.athleteName ?? "atleta"}.`
+    );
   }
 
   // --- INSCRIPCION ACTIONS ---
@@ -3119,6 +3143,78 @@ export function CoachDashboard({
               </button>
             </div>
           </div>
+
+          {/* Solicitudes de Correo Zelle de Atletas */}
+          {(state.zelleRequests ?? []).length > 0 && (
+            <div className="rounded-2xl border border-purple-400/35 bg-[#0D1322] p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-extrabold text-purple-200">
+                    {t("Solicitudes de Correo Zelle de Atletas", "Athlete Zelle Email Requests")}
+                  </h3>
+                  <p className="text-[11px] text-slate-400">
+                    {t(
+                      "Responde con el correo Zelle para que el atleta pueda verlo al instante en su portal.",
+                      "Reply with the Zelle email so the athlete can see it immediately in their portal."
+                    )}
+                  </p>
+                </div>
+                <span className="rounded-full bg-purple-500/20 border border-purple-400/30 px-2.5 py-0.5 text-[11px] font-extrabold text-purple-200">
+                  {(state.zelleRequests ?? []).filter((z) => z.status === "pendiente").length} {t("pendiente(s)", "pending")}
+                </span>
+              </div>
+              <div className="grid gap-3 md:grid-cols-2">
+                {(state.zelleRequests ?? []).map((z) => (
+                  <div
+                    key={z.id}
+                    className="rounded-xl border border-white/10 bg-[#070B14] p-3.5 text-xs space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div>
+                        <p className="font-bold text-white">{z.athleteName}</p>
+                        <p className="text-[10px] font-mono text-amber-300">
+                          {z.athleteId} · {z.category}
+                        </p>
+                      </div>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                          z.status === "respondido"
+                            ? "bg-emerald-500/20 text-emerald-300"
+                            : "bg-amber-500/20 text-amber-300"
+                        }`}
+                      >
+                        {z.status === "respondido" ? t("Respondido", "Answered") : t("Pendiente", "Pending")}
+                      </span>
+                    </div>
+                    <p className="text-slate-300">{z.message}</p>
+                    {z.zelleEmail && (
+                      <p className="text-[11px] text-emerald-300 font-mono">
+                        Zelle enviado: <strong>{z.zelleEmail}</strong>
+                      </p>
+                    )}
+                    <div className="flex gap-2 pt-1">
+                      <input
+                        type="email"
+                        value={zelleReplyDrafts[z.id] ?? z.zelleEmail ?? ""}
+                        onChange={(e) =>
+                          setZelleReplyDrafts((prev) => ({ ...prev, [z.id]: e.target.value }))
+                        }
+                        placeholder="correo.zelle@ejemplo.com"
+                        className="flex-1 rounded-lg border border-white/15 bg-[#0D1322] px-3 py-1.5 text-xs text-white focus:border-purple-400 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => handleReplyZelleRequest(z.id)}
+                        className="rounded-lg bg-purple-500 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-purple-400 cursor-pointer"
+                      >
+                        {t("Enviar", "Send")}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Resumen Global del Mes (Créditos vs Débitos = Balance Neto) */}
           <div className="grid gap-4 sm:grid-cols-3">

@@ -1,6 +1,6 @@
 "use client";
 
-import { ChangeEvent, FormEvent, useEffect, useState } from "react";
+import { ChangeEvent, FormEvent, useEffect, useRef, useState } from "react";
 import {
   AthletePayment,
   AthleteProfile,
@@ -8,6 +8,7 @@ import {
   MaterialType,
   PaymentMethod,
   SynergiaState,
+  ZelleRequest,
   calculateAge,
   createRecordId,
   getAthletePaymentStatus,
@@ -134,6 +135,20 @@ export function AthletePortal({
   const [payNotes, setPayNotes] = useState("");
   const [paySuccess, setPaySuccess] = useState<string | null>(null);
 
+  // Ventana flotante de Métodos de Pago (Pago Móvil, Efectivo, Zelle)
+  const [showPaymentMethodsModal, setShowPaymentMethodsModal] = useState(false);
+  const [modalPaymentTab, setModalPaymentTab] = useState<
+    "pago_movil" | "efectivo" | "zelle"
+  >("pago_movil");
+  const [copiedPagoMovil, setCopiedPagoMovil] = useState(false);
+  const [copiedZelleEmailId, setCopiedZelleEmailId] = useState<string | null>(null);
+  const [zelleCustomMessage, setZelleCustomMessage] = useState("");
+  const [zelleSentFeedback, setZelleSentFeedback] = useState<string | null>(null);
+  const cashVideoRef = useRef<HTMLVideoElement | null>(null);
+  const cashStreamRef = useRef<MediaStream | null>(null);
+  const [cashCameraActive, setCashCameraActive] = useState(false);
+  const [cashCameraError, setCashCameraError] = useState<string | null>(null);
+
   // Módulo de Solicitudes state
   const [reqType, setReqType] = useState<MaterialType>("Uniforme");
   const [reqDetail, setReqDetail] = useState("");
@@ -156,6 +171,146 @@ export function AthletePortal({
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab]);
+
+  function stopCashCamera() {
+    if (cashStreamRef.current) {
+      cashStreamRef.current.getTracks().forEach((track) => track.stop());
+      cashStreamRef.current = null;
+    }
+    if (cashVideoRef.current) {
+      cashVideoRef.current.srcObject = null;
+    }
+    setCashCameraActive(false);
+  }
+
+  useEffect(() => {
+    if (!showPaymentMethodsModal || modalPaymentTab !== "efectivo") {
+      stopCashCamera();
+    }
+  }, [showPaymentMethodsModal, modalPaymentTab]);
+
+  useEffect(() => {
+    return () => {
+      if (cashStreamRef.current) {
+        cashStreamRef.current.getTracks().forEach((track) => track.stop());
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (cashCameraActive && cashVideoRef.current && cashStreamRef.current) {
+      cashVideoRef.current.srcObject = cashStreamRef.current;
+      cashVideoRef.current.play().catch(() => {});
+    }
+  }, [cashCameraActive]);
+
+  async function startCashCamera() {
+    setCashCameraError(null);
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices ||
+      !navigator.mediaDevices.getUserMedia
+    ) {
+      setCashCameraError(
+        t(
+          "Tu navegador no permite abrir la cámara directamente. Usa el botón de seleccionar/tomar foto.",
+          "Your browser does not support direct camera access. Use the file/camera button below."
+        )
+      );
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" } },
+        audio: false,
+      });
+      cashStreamRef.current = stream;
+      setCashCameraActive(true);
+    } catch {
+      setCashCameraError(
+        t(
+          "No se pudo acceder a la cámara. Verifica los permisos o sube la foto del billete.",
+          "Could not access camera. Check permissions or upload the bill photo."
+        )
+      );
+    }
+  }
+
+  function captureBillPhoto() {
+    const video = cashVideoRef.current;
+    if (!video || !video.videoWidth || !video.videoHeight) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+    setPayCashPhoto(dataUrl);
+    setPayMethod("efectivo");
+    stopCashCamera();
+  }
+
+  async function copyTextToClipboard(text: string) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        return;
+      }
+    } catch {
+      // Fallback below
+    }
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand("copy");
+    document.body.removeChild(ta);
+  }
+
+  async function handleCopyPagoMovil() {
+    const payload = [
+      "Pago Móvil · SYNERGIA ALL STARS",
+      "Banco: Banco de Venezuela",
+      "C.I: 25.527.785",
+      "Tlf: 0424-1535062",
+    ].join("\n");
+    await copyTextToClipboard(payload);
+    setPayMethod("pago_movil");
+    setPayBank("Banco de Venezuela");
+    setCopiedPagoMovil(true);
+    setTimeout(() => setCopiedPagoMovil(false), 2500);
+  }
+
+  function handleRequestZelleEmail() {
+    setZelleSentFeedback(null);
+    const newZelleReq: ZelleRequest = {
+      id: createRecordId("zelle"),
+      athleteId: athlete.athleteId,
+      athleteName: athlete.fullName,
+      category: athlete.category,
+      message:
+        zelleCustomMessage.trim() ||
+        `Solicitud de correo Zelle para pago de ${athlete.fullName} (${athlete.category}) - Mes ${payMonth}.`,
+      status: "pendiente",
+      createdAt: new Date().toISOString(),
+    };
+    commitState({
+      ...state,
+      zelleRequests: [newZelleReq, ...(state.zelleRequests ?? [])],
+    });
+    setPayMethod("zelle");
+    setPayBank("Zelle");
+    setZelleCustomMessage("");
+    setZelleSentFeedback(
+      t(
+        "Solicitud enviada al Administrador / Entrenador. Cuando respondan con el correo Zelle, aparecerá aquí.",
+        "Request sent to Administrator / Coach. Once they reply with the Zelle email, it will appear here."
+      )
+    );
+  }
 
   function handleCashPhotoUpload(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -687,7 +842,12 @@ export function AthletePortal({
             <button
               key={mod.key}
               type="button"
-              onClick={() => setActiveTab(mod.key)}
+              onClick={() => {
+                setActiveTab(mod.key);
+                if (mod.key === "pagos") {
+                  setShowPaymentMethodsModal(true);
+                }
+              }}
               className={`group relative overflow-hidden flex flex-col justify-between gap-3 rounded-2xl border p-4 sm:p-5 text-left transition-all duration-200 hover:scale-[1.015] cursor-pointer bg-gradient-to-br ${mod.gradient} ${
                 activeTab === mod.key
                   ? "border-[#4CE4D4] ring-2 ring-[#00B7A4]/40 shadow-xl"
@@ -1406,16 +1566,28 @@ export function AthletePortal({
             onSubmit={handleSubmitPayment}
             className="rounded-3xl border border-white/10 bg-[#0D1322] p-6 space-y-5"
           >
-            <div>
-              <h2 className="text-lg font-bold text-white">
-                {t("Registrar Pago", "Register Payment")}
-              </h2>
-              <p className="mt-1 text-xs text-amber-300">
-                {t(
-                  "Selecciona el concepto (mensualidad, solicitud de material o actividad/torneo) y adjunta tu comprobante.",
-                  "Select the payment concept (monthly fee, material request, or tournament/activity) and submit proof."
-                )}
-              </p>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold text-white">
+                  {t("Registrar Pago", "Register Payment")}
+                </h2>
+                <p className="mt-1 text-xs text-amber-300">
+                  {t(
+                    "Selecciona el concepto (mensualidad, solicitud de material o actividad/torneo) y adjunta tu comprobante.",
+                    "Select the payment concept (monthly fee, material request, or tournament/activity) and submit proof."
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPaymentMethodsModal(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#4CE4D4]/50 bg-[#00B7A4]/20 px-3.5 py-2 text-xs font-extrabold text-[#4CE4D4] transition hover:bg-[#00B7A4]/30 cursor-pointer"
+              >
+                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 8.25h19.5M2.25 9h19.5m-16.5 5.25h6m-6 2.25h3m-3.75 3h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5z" />
+                </svg>
+                {t("Métodos de Pago", "Payment Methods")}
+              </button>
             </div>
 
             {/* Concepto del Pago */}
@@ -1538,21 +1710,44 @@ export function AthletePortal({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-200 mb-2">
-                {t("Método de Pago *", "Payment Method *")}
-              </label>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <label className="block text-xs font-semibold text-slate-200">
+                  {t("Método de Pago *", "Payment Method *")}
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowPaymentMethodsModal(true)}
+                  className="text-[11px] font-bold text-[#4CE4D4] underline hover:text-white cursor-pointer"
+                >
+                  {t("Ver datos / cámara / solicitar Zelle", "View details / camera / request Zelle")}
+                </button>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {(
                   [
                     { key: "pago_movil", label: "Pago Móvil" },
                     { key: "transferencia", label: t("Transferencia", "Bank Transfer") },
-                    { key: "efectivo", label: t("Efectivo", "Cash") },
+                    { key: "efectivo", label: t("Efectivo $", "Cash $") },
+                    { key: "zelle", label: "Zelle $" },
                   ] as const
                 ).map((m) => (
                   <button
                     key={m.key}
                     type="button"
-                    onClick={() => setPayMethod(m.key)}
+                    onClick={() => {
+                      setPayMethod(m.key);
+                      if (m.key === "zelle") {
+                        setPayBank("Zelle");
+                        setModalPaymentTab("zelle");
+                        setShowPaymentMethodsModal(true);
+                      } else if (m.key === "pago_movil") {
+                        setModalPaymentTab("pago_movil");
+                        setShowPaymentMethodsModal(true);
+                      } else if (m.key === "efectivo") {
+                        setModalPaymentTab("efectivo");
+                        setShowPaymentMethodsModal(true);
+                      }
+                    }}
                     className={`rounded-xl border py-2.5 px-2 text-xs font-bold transition-all cursor-pointer ${
                       payMethod === m.key
                         ? "border-[#00B7A4] bg-[#00B7A4]/20 text-[#4CE4D4]"
@@ -1951,6 +2146,445 @@ export function AthletePortal({
                 ))}
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Ventana Flotante: Métodos de Pago (Pago Móvil, Efectivo $, Zelle $) */}
+      {showPaymentMethodsModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+          onClick={() => setShowPaymentMethodsModal(false)}
+        >
+          <div
+            className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-3xl border border-[#4CE4D4]/40 bg-[#0B1120] p-5 sm:p-6 space-y-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-4">
+              <div>
+                <span className="inline-block rounded-full bg-[#00B7A4]/20 border border-[#4CE4D4]/30 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-[#4CE4D4]">
+                  PAGOS 2026 · SYNERGIA ALL STARS
+                </span>
+                <h3 className="mt-1 text-lg sm:text-xl font-extrabold text-white">
+                  {t("Métodos de Pago", "Payment Methods")}
+                </h3>
+                <p className="text-xs text-slate-400">
+                  {t(
+                    "Selecciona el método para copiar los datos, tomar foto al billete o solicitar el correo Zelle.",
+                    "Select a method to copy details, take a bill photo, or request the Zelle email."
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPaymentMethodsModal(false)}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-xs text-white hover:bg-white/20 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            {/* Selector de Métodos en la ventana flotante */}
+            <div className="grid grid-cols-3 gap-2.5">
+              <button
+                type="button"
+                onClick={() => setModalPaymentTab("pago_movil")}
+                className={`rounded-2xl border p-3 text-center transition-all cursor-pointer ${
+                  modalPaymentTab === "pago_movil"
+                    ? "border-[#4CE4D4] bg-[#00B7A4]/20 text-white shadow-lg shadow-[#00B7A4]/15"
+                    : "border-white/10 bg-[#070B14] text-slate-300 hover:border-white/25"
+                }`}
+              >
+                <p className="text-xs sm:text-sm font-extrabold">PAGO MÓVIL</p>
+                <p className="text-[10px] text-slate-300 mt-0.5">Banco de Venezuela</p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setModalPaymentTab("efectivo")}
+                className={`rounded-2xl border p-3 text-center transition-all cursor-pointer ${
+                  modalPaymentTab === "efectivo"
+                    ? "border-amber-400 bg-amber-500/20 text-white shadow-lg shadow-amber-500/15"
+                    : "border-white/10 bg-[#070B14] text-slate-300 hover:border-white/25"
+                }`}
+              >
+                <p className="text-xs sm:text-sm font-extrabold">EFECTIVO $</p>
+                <p className="text-[10px] text-slate-300 mt-0.5">{t("Foto del billete", "Bill photo")}</p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setModalPaymentTab("zelle")}
+                className={`rounded-2xl border p-3 text-center transition-all cursor-pointer ${
+                  modalPaymentTab === "zelle"
+                    ? "border-purple-400 bg-purple-500/20 text-white shadow-lg shadow-purple-500/15"
+                    : "border-white/10 bg-[#070B14] text-slate-300 hover:border-white/25"
+                }`}
+              >
+                <p className="text-xs sm:text-sm font-extrabold">ZELLE $</p>
+                <p className="text-[10px] text-slate-300 mt-0.5">{t("Consultar cuenta", "Request email")}</p>
+              </button>
+            </div>
+
+            {/* 1. PAGO MÓVIL */}
+            {modalPaymentTab === "pago_movil" && (
+              <div className="rounded-2xl border border-[#4CE4D4]/30 bg-[#070B14]/90 p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wider text-[#4CE4D4]">
+                      {t("Datos Predeterminados de Pago Móvil", "Default Pago Móvil Details")}
+                    </p>
+                    <h4 className="text-base font-extrabold text-white mt-0.5">
+                      Banco de Venezuela
+                    </h4>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleCopyPagoMovil}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#00B7A4] px-4 py-2.5 text-xs font-extrabold text-slate-950 transition hover:bg-[#4CE4D4] cursor-pointer"
+                  >
+                    <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M15.666 3.888A2.25 2.25 0 0013.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 01-.75.75H9a.75.75 0 01-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 01-2.25 2.25H6.75A2.25 2.25 0 014.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 011.927-.184" />
+                    </svg>
+                    {copiedPagoMovil
+                      ? t("¡Datos copiados!", "Details copied!")
+                      : t("Copiar todos los datos", "Copy all details")}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="rounded-xl border border-white/10 bg-[#0D1322] p-3">
+                    <span className="block text-[10px] uppercase tracking-wider text-slate-400">
+                      Banco
+                    </span>
+                    <span className="text-sm font-extrabold text-white">
+                      Banco de Venezuela
+                    </span>
+                  </div>
+                  <div className="rounded-xl border border-white/10 bg-[#0D1322] p-3">
+                    <span className="block text-[10px] uppercase tracking-wider text-slate-400">
+                      C.I
+                    </span>
+                    <span className="font-mono text-sm font-extrabold text-white">
+                      25.527.785
+                    </span>
+                  </div>
+                  <div className="rounded-xl border border-white/10 bg-[#0D1322] p-3">
+                    <span className="block text-[10px] uppercase tracking-wider text-slate-400">
+                      Tlf
+                    </span>
+                    <span className="font-mono text-sm font-extrabold text-[#4CE4D4]">
+                      0424-1535062
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPayMethod("pago_movil");
+                      setPayBank("Banco de Venezuela");
+                      setShowPaymentMethodsModal(false);
+                    }}
+                    className="rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-white hover:bg-white/10 cursor-pointer"
+                  >
+                    {t("Usar Pago Móvil en el formulario", "Use Pago Móvil in form")}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* 2. EFECTIVO $ (Cámara en vivo para foto del billete) */}
+            {modalPaymentTab === "efectivo" && (
+              <div className="rounded-2xl border border-amber-400/35 bg-[#070B14]/90 p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wider text-amber-300">
+                      EFECTIVO $ · {t("Foto obligatoria del billete", "Required bill photo")}
+                    </p>
+                    <p className="text-xs text-slate-300 mt-0.5">
+                      {t(
+                        "Todo pago en $ deberá tener su foto tomada al momento del pago en físico.",
+                        "All cash $ payments must include a photo of the bill at the moment of payment."
+                      )}
+                    </p>
+                  </div>
+                  {!cashCameraActive && (
+                    <button
+                      type="button"
+                      onClick={startCashCamera}
+                      className="inline-flex items-center justify-center gap-2 rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-extrabold text-slate-950 transition hover:bg-amber-300 cursor-pointer shrink-0"
+                    >
+                      <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" strokeWidth={2} stroke="currentColor">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M6.827 6.175A2.31 2.31 0 015.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 00-1.134-.175 2.31 2.31 0 01-1.64-1.055l-.822-1.316a2.192 2.192 0 00-1.736-1.039 48.774 48.774 0 00-5.232 0 2.192 2.192 0 00-1.736 1.039l-.821 1.316z" />
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M16.5 12.75a4.5 4.5 0 11-9 0 4.5 4.5 0 019 0zM18.75 10.5h.008v.008h-.008V10.5z" />
+                      </svg>
+                      {t("Abrir Cámara", "Open Camera")}
+                    </button>
+                  )}
+                </div>
+
+                {cashCameraError && (
+                  <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">
+                    {cashCameraError}
+                  </div>
+                )}
+
+                {cashCameraActive && (
+                  <div className="space-y-3">
+                    <div className="overflow-hidden rounded-2xl border border-amber-400/40 bg-black">
+                      <video
+                        ref={cashVideoRef}
+                        autoPlay
+                        playsInline
+                        muted
+                        className="w-full max-h-72 object-cover"
+                      />
+                    </div>
+                    <div className="flex flex-wrap items-center justify-center gap-3">
+                      <button
+                        type="button"
+                        onClick={captureBillPhoto}
+                        className="rounded-xl bg-emerald-500 px-5 py-2.5 text-xs font-extrabold text-slate-950 hover:bg-emerald-400 cursor-pointer"
+                      >
+                        {t("Tomar Foto al Billete", "Capture Bill Photo")}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={stopCashCamera}
+                        className="rounded-xl border border-white/15 bg-white/5 px-4 py-2.5 text-xs font-bold text-slate-300 hover:bg-white/10 cursor-pointer"
+                      >
+                        {t("Cancelar", "Cancel")}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-2 border-t border-white/10 pt-3">
+                  <label className="block text-[11px] font-semibold text-slate-300">
+                    {t(
+                      "O selecciona / toma la foto directamente desde tu dispositivo:",
+                      "Or select / take the photo directly from your device:"
+                    )}
+                  </label>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={(e) => {
+                      handleCashPhotoUpload(e);
+                      setPayMethod("efectivo");
+                    }}
+                    className="block w-full text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-amber-400/20 file:px-3 file:py-2 file:text-xs file:font-bold file:text-amber-300"
+                  />
+                </div>
+
+                {payCashPhoto && (
+                  <div className="space-y-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3">
+                    <p className="text-xs font-bold text-emerald-300">
+                      {t("Foto del billete lista para enviar:", "Bill photo ready to submit:")}
+                    </p>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={payCashPhoto}
+                      alt="Foto del billete"
+                      className="max-h-48 w-auto rounded-xl border border-white/15 object-cover"
+                    />
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPayMethod("efectivo");
+                          setShowPaymentMethodsModal(false);
+                        }}
+                        className="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-extrabold text-slate-950 hover:bg-emerald-400 cursor-pointer"
+                      >
+                        {t("Usar esta foto en el pago", "Use this photo in payment")}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPayCashPhoto("");
+                          startCashCamera();
+                        }}
+                        className="rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-slate-300 hover:bg-white/10 cursor-pointer"
+                      >
+                        {t("Tomar otra foto", "Retake photo")}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* 3. ZELLE $ (Mensaje al Administrador / Entrenador) */}
+            {modalPaymentTab === "zelle" && (
+              <div className="rounded-2xl border border-purple-400/35 bg-[#070B14]/90 p-5 space-y-4">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wider text-purple-300">
+                    ZELLE $ · {t("Consultar cuenta al momento del pago", "Request account at payment time")}
+                  </p>
+                  <p className="text-xs text-slate-300 mt-1">
+                    {t(
+                      "Envía un mensaje al Administrador o Entrenador para que te envíe el correo solicitado para realizar el Zelle.",
+                      "Send a message to the Administrator or Coach so they can provide the Zelle email."
+                    )}
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="block text-xs font-semibold text-slate-200">
+                    {t("Mensaje para el Administrador / Entrenador (opcional)", "Message for Administrator / Coach (optional)")}
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={zelleCustomMessage}
+                    onChange={(e) => setZelleCustomMessage(e.target.value)}
+                    placeholder={t(
+                      `Ej. Hola, solicito el correo de Zelle para pagar el mes ${payMonth} de ${athlete.fullName} (${athlete.category}).`,
+                      `E.g. Hi, I'm requesting the Zelle email for ${athlete.fullName} (${athlete.category}) - ${payMonth}.`
+                    )}
+                    className="w-full rounded-xl border border-white/15 bg-[#0D1322] px-3.5 py-2.5 text-xs text-white placeholder:text-slate-500 focus:border-purple-400 focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex flex-wrap gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleRequestZelleEmail}
+                    className="inline-flex items-center gap-2 rounded-xl bg-purple-500 px-4 py-2.5 text-xs font-extrabold text-white transition hover:bg-purple-400 cursor-pointer"
+                  >
+                    {t("Solicitar correo Zelle al Admin / Entrenador", "Request Zelle Email from Admin / Coach")}
+                  </button>
+                  <a
+                    href={`https://wa.me/584223850307?text=${encodeURIComponent(
+                      `Hola, soy ${athlete.fullName} (${athlete.category}). Solicito el correo para realizar el pago por Zelle correspondiente a ${payMonth}.`
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-4 py-2.5 text-xs font-bold text-emerald-200 transition hover:bg-emerald-500/25"
+                  >
+                    {t("Solicitar por WhatsApp (0422-3850307)", "Request via WhatsApp (0422-3850307)")}
+                  </a>
+                </div>
+
+                {zelleSentFeedback && (
+                  <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-3 text-xs text-emerald-200">
+                    {zelleSentFeedback}
+                  </div>
+                )}
+
+                {/* Historial de solicitudes Zelle del atleta y respuesta del Admin */}
+                {(state.zelleRequests ?? []).filter((z) => z.athleteId === athlete.athleteId).length > 0 && (
+                  <div className="space-y-2 border-t border-white/10 pt-3">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                      {t("Tus solicitudes de correo Zelle", "Your Zelle email requests")}
+                    </p>
+                    <div className="space-y-2 max-h-40 overflow-y-auto">
+                      {(state.zelleRequests ?? [])
+                        .filter((z) => z.athleteId === athlete.athleteId)
+                        .map((z) => (
+                          <div
+                            key={z.id}
+                            className="rounded-xl border border-white/10 bg-[#0D1322] p-3 text-xs space-y-1.5"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[10px] text-slate-400">
+                                {new Date(z.createdAt).toLocaleString("es-VE")}
+                              </span>
+                              <span
+                                className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                                  z.status === "respondido"
+                                    ? "bg-emerald-500/20 text-emerald-300"
+                                    : "bg-amber-500/20 text-amber-300"
+                                }`}
+                              >
+                                {z.status === "respondido"
+                                  ? t("Respondido", "Answered")
+                                  : t("Pendiente", "Pending")}
+                              </span>
+                            </div>
+                            <p className="text-slate-300">{z.message}</p>
+                            {z.zelleEmail && (
+                              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-3 py-2">
+                                <div>
+                                  <span className="block text-[10px] text-emerald-200">
+                                    {t("Correo Zelle asignado:", "Assigned Zelle email:")}
+                                  </span>
+                                  <span className="font-mono font-extrabold text-white">
+                                    {z.zelleEmail}
+                                  </span>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={async () => {
+                                    await copyTextToClipboard(z.zelleEmail || "");
+                                    setCopiedZelleEmailId(z.id);
+                                    setTimeout(() => setCopiedZelleEmailId(null), 2000);
+                                  }}
+                                  className="rounded-lg bg-emerald-500 px-3 py-1 text-[11px] font-extrabold text-slate-950 hover:bg-emerald-400 cursor-pointer"
+                                >
+                                  {copiedZelleEmailId === z.id
+                                    ? t("¡Copiado!", "Copied!")
+                                    : t("Copiar correo", "Copy email")}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPayMethod("zelle");
+                      setPayBank("Zelle");
+                      setShowPaymentMethodsModal(false);
+                    }}
+                    className="rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-white hover:bg-white/10 cursor-pointer"
+                  >
+                    {t("Registrar pago Zelle en el formulario", "Submit Zelle payment in form")}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Banner informativo inferior (datos de la imagen PAGOS 2026) */}
+            <div className="rounded-2xl border border-blue-400/30 bg-gradient-to-br from-[#1B3A7A]/70 to-[#102554]/80 p-4 text-center space-y-2.5">
+              <div className="grid sm:grid-cols-2 gap-2 text-xs text-blue-100">
+                <p className="rounded-xl bg-black/20 px-3 py-2">
+                  {t(
+                    "Todo PAGO en Bs. o Zelle deberá ser enviado el capture",
+                    "All payments in Bs. or Zelle must include the screenshot"
+                  )}
+                </p>
+                <p className="rounded-xl bg-black/20 px-3 py-2">
+                  {t(
+                    "Todo PAGO en $ deberá ser enviada una foto al momento del pago en físico",
+                    "All cash $ payments must include a photo at the moment of payment"
+                  )}
+                </p>
+              </div>
+              <div className="pt-1">
+                <p className="text-[11px] text-blue-200">
+                  {t("Al siguiente número:", "To the following number:")}
+                </p>
+                <p className="mt-1 inline-block rounded-xl bg-blue-500/35 border border-blue-300/30 px-4 py-1 font-mono text-base font-black tracking-wider text-white">
+                  0422-3850307
+                </p>
+              </div>
+              <p className="text-[11px] text-blue-100/90">
+                {t(
+                  "Con la siguiente descripción: nombre y apellido del deportista, mes pagado y grupo al que pertenece.",
+                  "With description: athlete full name, month paid, and group/category."
+                )}
+              </p>
+            </div>
           </div>
         </div>
       )}

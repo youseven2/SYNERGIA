@@ -116,8 +116,21 @@ export interface SystemUser {
   accessLevel?: "admin" | "estandar";
 }
 
-export type PaymentMethod = "transferencia" | "pago_movil" | "efectivo";
+export type PaymentMethod = "transferencia" | "pago_movil" | "efectivo" | "zelle";
 export type PaymentStatus = "pendiente" | "aprobado" | "rechazado";
+
+export interface ZelleRequest {
+  id: string;
+  athleteId: string;
+  athleteName: string;
+  category: string;
+  message: string;
+  status: "pendiente" | "respondido";
+  zelleEmail?: string;
+  respondedBy?: string;
+  respondedAt?: string;
+  createdAt: string;
+}
 
 export interface AthletePayment {
   id: string;
@@ -287,6 +300,7 @@ export interface SynergiaState {
   specialCredits?: AccountingCreditEntry[];
   debitExpenses?: AccountingDebitEntry[];
   specialCharges?: SpecialCharge[];
+  zelleRequests?: ZelleRequest[];
   _updatedAt?: number;
 }
 
@@ -570,6 +584,9 @@ export function loadSynergiaState(): SynergiaState {
       specialCharges: Array.isArray(parsed.specialCharges)
         ? parsed.specialCharges
         : [],
+      zelleRequests: Array.isArray(parsed.zelleRequests)
+        ? parsed.zelleRequests
+        : [],
     };
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
     return merged;
@@ -590,6 +607,7 @@ export function loadSynergiaState(): SynergiaState {
       specialCredits: [],
       debitExpenses: [],
       specialCharges: [],
+      zelleRequests: [],
     };
   }
 }
@@ -797,6 +815,9 @@ export async function syncSynergiaStateFromServer(): Promise<SynergiaState> {
       specialCharges: Array.isArray(serverState.specialCharges)
         ? serverState.specialCharges
         : local.specialCharges ?? [],
+      zelleRequests: Array.isArray(serverState.zelleRequests)
+        ? serverState.zelleRequests
+        : local.zelleRequests ?? [],
     };
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
     return merged;
