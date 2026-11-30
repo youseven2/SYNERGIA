@@ -467,7 +467,7 @@ export function generateAthletesListPdf(
   doc.setTextColor(15, 23, 42);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9.5);
-  doc.text(`Filtro de Grupo: ${categoryLabel}`, 20, 66.5);
+  doc.text(`Filtro Aplicado: ${categoryLabel}`, 20, 66.5);
   doc.setFont("helvetica", "normal");
   doc.text(`Total de Atletas Registrados: ${athletes.length}`, 20, 72.5);
 
@@ -494,7 +494,7 @@ export function generateAthletesListPdf(
 
   athletes.forEach((ath, idx) => {
     const idLines = doc.splitTextToSize(ath.athleteId, 32);
-    const nameLines = doc.splitTextToSize(ath.fullName, 50);
+    const nameLines = doc.splitTextToSize((ath.fullName || "").trim().toUpperCase(), 50);
     const catShort = ath.category.split("(")[0].trim();
     const catLines = doc.splitTextToSize(catShort, 40);
     const phoneStr = (ath.repPhone || ath.phone || "N/A").trim();

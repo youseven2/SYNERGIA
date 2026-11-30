@@ -66,7 +66,7 @@ export function InscripcionForm() {
       repRelationship: isMinor ? repRelationship : undefined,
       repPhone: isMinor ? formattedRepPhone : undefined,
       repEmail: isMinor ? repEmail.trim() : undefined,
-      fullName: fullName.trim(),
+      fullName: fullName.trim().toUpperCase(),
       documentId: effectiveAthleteDocumentId.trim(),
       email: (isMinor ? repEmail : email).trim(),
       phone: isMinor ? formattedRepPhone : formattedAthletePhone,

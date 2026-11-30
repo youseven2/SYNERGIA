@@ -516,7 +516,7 @@ export function AthletePortal({
     const parsedAge = Math.max(1, Number(age) || athlete.age || 10);
     onUpdateAthlete({
       ...athlete,
-      fullName: fullName.trim(),
+      fullName: fullName.trim().toUpperCase(),
       birthDate,
       age: parsedAge,
       isMinor: parsedAge < 18,

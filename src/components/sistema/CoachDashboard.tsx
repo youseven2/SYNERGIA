@@ -476,7 +476,7 @@ export function CoachDashboard({
       username,
       password: "123456",
       mustChangePassword: true,
-      fullName: app.fullName,
+      fullName: app.fullName.trim().toUpperCase(),
       documentId: app.documentId,
       birthDate: app.birthDate,
       age: app.age,
@@ -693,7 +693,7 @@ export function CoachDashboard({
       age: ath.age,
       isMinor: ath.isMinor,
       isUnderNine: ath.age < 9,
-      fullName: ath.fullName,
+      fullName: ath.fullName.trim().toUpperCase(),
       documentId: ath.documentId,
       phone: ath.phone,
       email: ath.email,
@@ -2761,15 +2761,29 @@ export function CoachDashboard({
             !q ||
             a.fullName.toLowerCase().includes(q) ||
             a.athleteId.toLowerCase().includes(q) ||
-            (a.documentId || "").toLowerCase().includes(q);
+            (a.documentId || "").toLowerCase().includes(q) ||
+            a.category.toLowerCase().includes(q) ||
+            (a.phone || "").toLowerCase().includes(q) ||
+            (a.repPhone || "").toLowerCase().includes(q);
           const ageTrim = athleteAgeFilter.trim();
           const matchAge = !ageTrim || String(a.age) === ageTrim;
           return matchCat && matchName && matchAge;
         });
-        const categoryLabel =
+        const baseScopeLabel =
           athleteCategoryFilter === "TODAS"
-            ? t("Todos los grupos", "All groups")
-            : athleteCategoryFilter;
+            ? t("Toda la Escuela (General)", "Entire Academy (General)")
+            : `${t("Grupo", "Group")}: ${athleteCategoryFilter}`;
+        const activeExtras: string[] = [];
+        if (athleteNameSearch.trim()) {
+          activeExtras.push(`${t("Búsqueda", "Search")}: "${athleteNameSearch.trim()}"`);
+        }
+        if (athleteAgeFilter.trim()) {
+          activeExtras.push(`${t("Edad", "Age")}: ${athleteAgeFilter.trim()}`);
+        }
+        const categoryLabel =
+          activeExtras.length > 0
+            ? `${baseScopeLabel} · ${activeExtras.join(" · ")}`
+            : baseScopeLabel;
 
         return (
         <div className="space-y-6">
@@ -2816,18 +2830,53 @@ export function CoachDashboard({
             </div>
           )}
 
-          {/* Barra de Reportes y Filtro por Categoría */}
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 rounded-2xl border border-white/10 bg-[#0D1322] p-5">
-            <div>
-              <h2 className="text-lg font-bold text-white">
-                {t("Listado y Reportes de Atletas en la Academia", "Academy Athletes List & Reports")}
-              </h2>
-              <p className="text-xs text-slate-400 mt-1">
-                {t("Total registrados:", "Total registered:")}{" "}
-                <strong className="text-emerald-300">{state.athletes.length}</strong>{" "}
-                · {t("Mostrando en filtro:", "Showing in filter:")}{" "}
-                <strong className="text-amber-300">{filteredAthletes.length}</strong>
-              </p>
+          {/* Barra de Reportes y Filtro por Toda la Escuela o por Grupo */}
+          <div className="space-y-4 rounded-2xl border border-white/10 bg-[#0D1322] p-5">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div>
+                <h2 className="text-lg font-bold text-white">
+                  {t("Listado Oficial y Reportes de Atletas", "Official Athletes List & Reports")}
+                </h2>
+                <p className="text-xs text-slate-400 mt-1">
+                  {t("Total en escuela:", "Academy total:")}{" "}
+                  <strong className="text-emerald-300">{state.athletes.length}</strong>{" "}
+                  · {t("Mostrando en filtro:", "Showing in filter:")}{" "}
+                  <strong className="text-amber-300">{filteredAthletes.length}</strong>
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setAthleteCategoryFilter("TODAS")}
+                  className={`rounded-xl border px-3.5 py-2 text-xs font-extrabold transition cursor-pointer ${
+                    athleteCategoryFilter === "TODAS"
+                      ? "border-emerald-400 bg-emerald-500/20 text-emerald-200"
+                      : "border-white/15 bg-[#070B14] text-slate-300 hover:text-white"
+                  }`}
+                >
+                  {t("Toda la Escuela (General)", "Entire Academy (General)")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (athleteCategoryFilter === "TODAS") {
+                      const firstNonEmpty =
+                        CHEER_CATEGORIES.find((cat) =>
+                          state.athletes.some((a) => a.category === cat)
+                        ) ?? CHEER_CATEGORIES[0];
+                      setAthleteCategoryFilter(firstNonEmpty);
+                    }
+                  }}
+                  className={`rounded-xl border px-3.5 py-2 text-xs font-extrabold transition cursor-pointer ${
+                    athleteCategoryFilter !== "TODAS"
+                      ? "border-purple-400 bg-purple-500/20 text-purple-200"
+                      : "border-white/15 bg-[#070B14] text-slate-300 hover:text-white"
+                  }`}
+                >
+                  {t("Por Grupo", "By Group")}
+                </button>
+              </div>
             </div>
 
             <div className="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5">
@@ -2835,8 +2884,11 @@ export function CoachDashboard({
                 type="text"
                 value={athleteNameSearch}
                 onChange={(e) => setAthleteNameSearch(e.target.value)}
-                placeholder={t("Buscar por nombre o ID...", "Search by name or ID...")}
-                className="rounded-xl border border-white/15 bg-[#070B14] px-3.5 py-2.5 text-xs text-white placeholder:text-slate-500 focus:border-[#00B7A4] focus:outline-none"
+                placeholder={t(
+                  "Buscar en general (nombre, ID, cédula, grupo o teléfono)...",
+                  "General search (name, ID, document, group or phone)..."
+                )}
+                className="flex-1 min-w-[220px] rounded-xl border border-white/15 bg-[#070B14] px-3.5 py-2.5 text-xs text-white placeholder:text-slate-500 focus:border-[#00B7A4] focus:outline-none"
               />
               <input
                 type="number"
@@ -2855,7 +2907,7 @@ export function CoachDashboard({
                 className="rounded-xl border border-white/15 bg-[#070B14] px-3.5 py-2.5 text-xs font-semibold text-white focus:border-[#00B7A4] focus:outline-none"
               >
                 <option value="TODAS">
-                  {t("Todos los grupos", "All groups")} ({state.athletes.length})
+                  {t("Toda la escuela (Todos los grupos)", "All groups")} ({state.athletes.length})
                 </option>
                 {CHEER_CATEGORIES.map((cat) => {
                   const cnt = state.athletes.filter(
@@ -2868,6 +2920,22 @@ export function CoachDashboard({
                   );
                 })}
               </select>
+
+              {(athleteCategoryFilter !== "TODAS" ||
+                athleteNameSearch.trim() !== "" ||
+                athleteAgeFilter.trim() !== "") && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAthleteCategoryFilter("TODAS");
+                    setAthleteNameSearch("");
+                    setAthleteAgeFilter("");
+                  }}
+                  className="rounded-xl border border-white/15 bg-white/5 px-3 py-2.5 text-xs font-semibold text-slate-300 hover:bg-white/10 cursor-pointer shrink-0"
+                >
+                  {t("Limpiar filtros", "Clear filters")}
+                </button>
+              )}
 
               <button
                 type="button"

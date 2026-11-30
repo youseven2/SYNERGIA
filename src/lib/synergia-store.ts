@@ -554,7 +554,12 @@ export function loadSynergiaState(): SynergiaState {
         Array.isArray(parsed.forms) && parsed.forms.length > 0
           ? parsed.forms
           : DEFAULT_FORMS,
-      athletes: Array.isArray(parsed.athletes) ? parsed.athletes : [],
+      athletes: Array.isArray(parsed.athletes)
+        ? parsed.athletes.map((a) => ({
+            ...a,
+            fullName: (a.fullName || "").trim().toUpperCase(),
+          }))
+        : [],
       systemUsers: mergeSystemUsers(parsed.systemUsers),
       monthlyFee:
         typeof parsed.monthlyFee === "number" && parsed.monthlyFee > 0
@@ -735,7 +740,15 @@ export function syncScheduledPaymentReminders(
 
 export function saveSynergiaState(state: SynergiaState): void {
   if (typeof window === "undefined") return;
-  const stamped: SynergiaState = { ...state, _updatedAt: Date.now() };
+  const normalizedAthletes = state.athletes.map((a) => ({
+    ...a,
+    fullName: (a.fullName || "").trim().toUpperCase(),
+  }));
+  const stamped: SynergiaState = {
+    ...state,
+    athletes: normalizedAthletes,
+    _updatedAt: Date.now(),
+  };
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(stamped));
   fetch("/api/state", {
     method: "POST",
@@ -780,7 +793,10 @@ export async function syncSynergiaStateFromServer(): Promise<SynergiaState> {
           : local.systemUsers
       ),
       athletes: Array.isArray(serverState.athletes)
-        ? serverState.athletes
+        ? serverState.athletes.map((a) => ({
+            ...a,
+            fullName: (a.fullName || "").trim().toUpperCase(),
+          }))
         : local.athletes,
       applications: Array.isArray(serverState.applications)
         ? serverState.applications
