@@ -271,12 +271,7 @@ export function AthletePortal({
   }
 
   async function handleCopyPagoMovil() {
-    const payload = [
-      "Pago Móvil · SYNERGIA ALL STARS",
-      "Banco: Banco de Venezuela",
-      "C.I: 25527785",
-      "Tlf: 0424-1535062",
-    ].join("\n");
+    const payload = ["0102", "25527785", "0424-1535062"].join("\n");
     await copyTextToClipboard(payload);
     setPayMethod("pago_movil");
     setPayBank("Banco de Venezuela");
