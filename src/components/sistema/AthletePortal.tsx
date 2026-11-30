@@ -274,7 +274,7 @@ export function AthletePortal({
     const payload = [
       "Pago Móvil · SYNERGIA ALL STARS",
       "Banco: Banco de Venezuela",
-      "C.I: 25.527.785",
+      "C.I: 25527785",
       "Tlf: 0424-1535062",
     ].join("\n");
     await copyTextToClipboard(payload);
@@ -2267,7 +2267,7 @@ export function AthletePortal({
                       C.I
                     </span>
                     <span className="font-mono text-sm font-extrabold text-white">
-                      25.527.785
+                      25527785
                     </span>
                   </div>
                   <div className="rounded-xl border border-white/10 bg-[#0D1322] p-3">
@@ -2553,38 +2553,6 @@ export function AthletePortal({
                 </div>
               </div>
             )}
-
-            {/* Banner informativo inferior (datos de la imagen PAGOS 2026) */}
-            <div className="rounded-2xl border border-blue-400/30 bg-gradient-to-br from-[#1B3A7A]/70 to-[#102554]/80 p-4 text-center space-y-2.5">
-              <div className="grid sm:grid-cols-2 gap-2 text-xs text-blue-100">
-                <p className="rounded-xl bg-black/20 px-3 py-2">
-                  {t(
-                    "Todo PAGO en Bs. o Zelle deberá ser enviado el capture",
-                    "All payments in Bs. or Zelle must include the screenshot"
-                  )}
-                </p>
-                <p className="rounded-xl bg-black/20 px-3 py-2">
-                  {t(
-                    "Todo PAGO en $ deberá ser enviada una foto al momento del pago en físico",
-                    "All cash $ payments must include a photo at the moment of payment"
-                  )}
-                </p>
-              </div>
-              <div className="pt-1">
-                <p className="text-[11px] text-blue-200">
-                  {t("Al siguiente número:", "To the following number:")}
-                </p>
-                <p className="mt-1 inline-block rounded-xl bg-blue-500/35 border border-blue-300/30 px-4 py-1 font-mono text-base font-black tracking-wider text-white">
-                  0422-3850307
-                </p>
-              </div>
-              <p className="text-[11px] text-blue-100/90">
-                {t(
-                  "Con la siguiente descripción: nombre y apellido del deportista, mes pagado y grupo al que pertenece.",
-                  "With description: athlete full name, month paid, and group/category."
-                )}
-              </p>
-            </div>
           </div>
         </div>
       )}
