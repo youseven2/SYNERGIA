@@ -120,8 +120,9 @@ export function AthletePortal({
   // Módulo de Pagos state
   const currentMonth = getCurrentMonthKey();
   const [paymentConcept, setPaymentConcept] = useState<
-    "mensualidad" | "solicitud_material" | "actividad_especial"
+    "mensualidad" | "inscripcion" | "solicitud_material" | "actividad_especial"
   >("mensualidad");
+  const [showEnrollmentNoticeModal, setShowEnrollmentNoticeModal] = useState(false);
   const [selectedRequestId, setSelectedRequestId] = useState("");
   const [selectedChargeId, setSelectedChargeId] = useState("");
   const [payMethod, setPayMethod] = useState<PaymentMethod>("pago_movil");
@@ -328,7 +329,9 @@ export function AthletePortal({
     }
 
     let conceptLabel = `Mensualidad ${payMonth}`;
-    if (paymentConcept === "solicitud_material") {
+    if (paymentConcept === "inscripcion") {
+      conceptLabel = `Inscripción (Aparte de mensualidad) · ${payMonth}`;
+    } else if (paymentConcept === "solicitud_material") {
       const targetReq = myRequests.find((r) => r.id === selectedRequestId);
       conceptLabel = targetReq
         ? `Material: ${targetReq.itemType} (${targetReq.detail})`
@@ -548,6 +551,15 @@ export function AthletePortal({
       profileCompleted: true,
     });
     setSavedSuccess(true);
+    const hasEnrollmentPayment = state.payments.some(
+      (p) =>
+        p.athleteId === athlete.athleteId &&
+        p.paymentConcept === "inscripcion" &&
+        (p.status === "aprobado" || p.status === "pendiente")
+    );
+    if (!hasEnrollmentPayment) {
+      setShowEnrollmentNoticeModal(true);
+    }
   }
 
   if (athlete.mustChangePassword) {
@@ -760,6 +772,63 @@ export function AthletePortal({
           </div>
         ) : null;
       })()}
+
+      {athlete.profileCompleted &&
+        !state.payments.some(
+          (p) =>
+            p.athleteId === athlete.athleteId &&
+            p.paymentConcept === "inscripcion" &&
+            p.status === "aprobado"
+        ) && (() => {
+          const pendingEnroll = state.payments.some(
+            (p) =>
+              p.athleteId === athlete.athleteId &&
+              p.paymentConcept === "inscripcion" &&
+              p.status === "pendiente"
+          );
+          return (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-amber-400/45 bg-amber-400/10 p-4 text-xs text-amber-100">
+              <div>
+                <p className="text-sm font-extrabold text-amber-300">
+                  {pendingEnroll
+                    ? t(
+                        "Pago de Inscripción en verificación",
+                        "Enrollment payment pending verification"
+                      )
+                    : t(
+                        `Debes cancelar tu Inscripción ($${(state.enrollmentFee ?? 30).toFixed(2)}) — Aparte de la mensualidad`,
+                        `Enrollment Fee Due ($${(state.enrollmentFee ?? 30).toFixed(2)}) — Separate from monthly fee`
+                      )}
+                </p>
+                <p className="mt-0.5 text-amber-100/90">
+                  {pendingEnroll
+                    ? t(
+                        "Tu pago de inscripción fue registrado y está pendiente de aprobación por el administrador/entrenador.",
+                        "Your enrollment payment was submitted and is awaiting approval."
+                      )
+                    : t(
+                        "Este ítem de inscripción es adicional y aparte de tu mensualidad regular.",
+                        "This enrollment fee is an additional item separate from your regular monthly fee."
+                      )}
+                </p>
+              </div>
+              {!pendingEnroll && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab("pagos");
+                    setPaymentConcept("inscripcion");
+                    setPayAmount(String(state.enrollmentFee ?? 30));
+                    setShowPaymentMethodsModal(true);
+                  }}
+                  className="shrink-0 rounded-xl bg-amber-400 px-4 py-2 text-xs font-extrabold text-slate-950 hover:bg-amber-300 cursor-pointer"
+                >
+                  {t("Pagar Inscripción", "Pay Enrollment")}
+                </button>
+              )}
+            </div>
+          );
+        })()}
 
       {!athlete.profileCompleted ? (
         <div className="rounded-2xl border border-amber-400/40 bg-amber-400/10 p-4 text-xs text-amber-100">
@@ -1590,10 +1659,17 @@ export function AthletePortal({
               <label className="block text-xs font-semibold text-slate-200">
                 {t("Concepto del Pago *", "Payment Concept *")}
               </label>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {(
                   [
                     { key: "mensualidad", label: t("Mensualidad", "Monthly Fee") },
+                    {
+                      key: "inscripcion",
+                      label: t(
+                        `Inscripción ($${(state.enrollmentFee ?? 30).toFixed(2)})`,
+                        `Enrollment ($${(state.enrollmentFee ?? 30).toFixed(2)})`
+                      ),
+                    },
                     { key: "solicitud_material", label: t("Solicitud Material", "Material Request") },
                     { key: "actividad_especial", label: t("Torneo / Actividad", "Tournament / Activity") },
                   ] as const
@@ -1605,6 +1681,8 @@ export function AthletePortal({
                       setPaymentConcept(c.key);
                       if (c.key === "mensualidad") {
                         setPayAmount(String(state.monthlyFee || 30));
+                      } else if (c.key === "inscripcion") {
+                        setPayAmount(String(state.enrollmentFee ?? 30));
                       } else if (c.key === "solicitud_material") {
                         const firstReq = myRequests.find((r) => r.estimatedCost !== undefined) ?? myRequests[0];
                         if (firstReq) {
@@ -2141,6 +2219,81 @@ export function AthletePortal({
                 ))}
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Aviso flotante de Pago de Inscripción al guardar perfil */}
+      {showEnrollmentNoticeModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+          onClick={() => setShowEnrollmentNoticeModal(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl border border-amber-400/50 bg-[#0B1120] p-6 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="inline-block rounded-full bg-amber-400/20 border border-amber-400/40 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-300">
+                  {t("Aviso Importante de Inscripción", "Important Enrollment Notice")}
+                </span>
+                <h3 className="mt-2 text-lg font-extrabold text-white">
+                  {t("¡Perfil guardado! Falta pagar tu Inscripción", "Profile saved! Enrollment payment required")}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowEnrollmentNoticeModal(false)}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-xs text-white hover:bg-white/20 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="rounded-2xl border border-amber-400/30 bg-amber-400/10 p-4 text-xs text-amber-100 space-y-2">
+              <p>
+                {t(
+                  "Para completar formalmente tu ingreso en SYNERGIA ALL STARS debes cancelar el monto de Inscripción.",
+                  "To formally complete your onboarding at SYNERGIA ALL STARS you must pay the Enrollment fee."
+                )}
+              </p>
+              <p className="font-bold text-white">
+                {t("Monto de Inscripción:", "Enrollment Fee:")}{" "}
+                <span className="font-mono text-amber-300 text-sm">
+                  ${(state.enrollmentFee ?? 30).toFixed(2)}
+                </span>
+              </p>
+              <p className="text-[11px] text-amber-200/90">
+                {t(
+                  "Nota: Este pago de inscripción es adicional y aparte de la mensualidad regular.",
+                  "Note: This enrollment fee is separate from the regular monthly fee."
+                )}
+              </p>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowEnrollmentNoticeModal(false);
+                  setActiveTab("pagos");
+                  setPaymentConcept("inscripcion");
+                  setPayAmount(String(state.enrollmentFee ?? 30));
+                  setShowPaymentMethodsModal(true);
+                }}
+                className="flex-1 rounded-xl bg-amber-400 py-2.5 px-4 text-xs font-extrabold text-slate-950 hover:bg-amber-300 cursor-pointer"
+              >
+                {t("Ir a Pagar Inscripción", "Go to Pay Enrollment")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowEnrollmentNoticeModal(false)}
+                className="rounded-xl border border-white/15 bg-white/5 py-2.5 px-4 text-xs font-bold text-slate-300 hover:bg-white/10 cursor-pointer"
+              >
+                {t("Entendido", "Got it")}
+              </button>
+            </div>
           </div>
         </div>
       )}

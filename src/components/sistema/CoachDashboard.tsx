@@ -176,6 +176,9 @@ export function CoachDashboard({
   // Contabilidad y Morosos state
   const [accountingMonth, setAccountingMonth] = useState(getCurrentMonthKey());
   const [feeInput, setFeeInput] = useState(String(state.monthlyFee || 30));
+  const [enrollmentFeeInput, setEnrollmentFeeInput] = useState(
+    String(state.enrollmentFee ?? 30)
+  );
   const [notifyFeedback, setNotifyFeedback] = useState<string | null>(null);
 
   // Eventos state (solo entrenadores)
@@ -1138,6 +1141,17 @@ export function CoachDashboard({
       "MODIFICACION",
       "Contabilidad",
       `Cuota mensual actualizada a $${val}.`
+    );
+  }
+
+  function handleSaveEnrollmentFee(e: FormEvent) {
+    e.preventDefault();
+    const val = Math.max(1, Number(enrollmentFeeInput) || 30);
+    logAndCommit(
+      { ...state, enrollmentFee: val },
+      "MODIFICACION",
+      "Contabilidad",
+      `Monto de inscripción actualizado a $${val}.`
     );
   }
 
@@ -3176,6 +3190,28 @@ export function CoachDashboard({
                 <button
                   type="submit"
                   className="rounded-xl bg-emerald-500 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400 cursor-pointer"
+                >
+                  {t("Actualizar", "Update")}
+                </button>
+              </form>
+
+              <form onSubmit={handleSaveEnrollmentFee} className="flex items-end gap-2">
+                <div>
+                  <label className="block text-[11px] font-semibold text-amber-300">
+                    {t("Inscripción ($)", "Enrollment ($)")}
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    step="0.01"
+                    value={enrollmentFeeInput}
+                    onChange={(e) => setEnrollmentFeeInput(e.target.value)}
+                    className="mt-1 w-24 rounded-xl border border-amber-400/35 bg-[#070B14] px-3 py-2 text-xs text-white"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="rounded-xl bg-amber-400 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-amber-300 cursor-pointer"
                 >
                   {t("Actualizar", "Update")}
                 </button>

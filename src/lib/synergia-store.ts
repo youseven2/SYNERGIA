@@ -149,7 +149,7 @@ export interface AthletePayment {
   createdAt: string;
   reviewedAt?: string;
   reviewedBy?: string;
-  paymentConcept?: "mensualidad" | "solicitud_material" | "actividad_especial";
+  paymentConcept?: "mensualidad" | "inscripcion" | "solicitud_material" | "actividad_especial";
   paymentConceptLabel?: string;
   relatedRequestId?: string;
   relatedChargeId?: string;
@@ -290,6 +290,7 @@ export interface SynergiaState {
   athletes: AthleteProfile[];
   systemUsers: SystemUser[];
   monthlyFee: number;
+  enrollmentFee?: number;
   payments: AthletePayment[];
   paymentNotifications: PaymentNotification[];
   materialRequests: MaterialRequest[];
@@ -514,6 +515,7 @@ export function loadSynergiaState(): SynergiaState {
       athletes: [],
       systemUsers: DEFAULT_SYSTEM_USERS,
       monthlyFee: 30,
+      enrollmentFee: 30,
       payments: [],
       paymentNotifications: [],
       materialRequests: [],
@@ -534,6 +536,7 @@ export function loadSynergiaState(): SynergiaState {
         athletes: [],
         systemUsers: DEFAULT_SYSTEM_USERS,
         monthlyFee: 30,
+      enrollmentFee: 30,
         payments: [],
         paymentNotifications: [],
         materialRequests: [],
@@ -564,6 +567,10 @@ export function loadSynergiaState(): SynergiaState {
       monthlyFee:
         typeof parsed.monthlyFee === "number" && parsed.monthlyFee > 0
           ? parsed.monthlyFee
+          : 30,
+      enrollmentFee:
+        typeof parsed.enrollmentFee === "number" && parsed.enrollmentFee > 0
+          ? parsed.enrollmentFee
           : 30,
       payments: Array.isArray(parsed.payments) ? parsed.payments : [],
       paymentNotifications: Array.isArray(parsed.paymentNotifications)
@@ -602,6 +609,7 @@ export function loadSynergiaState(): SynergiaState {
       athletes: [],
       systemUsers: DEFAULT_SYSTEM_USERS,
       monthlyFee: 30,
+      enrollmentFee: 30,
       payments: [],
       paymentNotifications: [],
       materialRequests: [],
@@ -652,7 +660,8 @@ export function getAthletePaymentStatus(
         (p) =>
           p.athleteId === athlete.athleteId &&
           p.monthKey === mk &&
-          p.status === "aprobado"
+          p.status === "aprobado" &&
+          (!p.paymentConcept || p.paymentConcept === "mensualidad")
       )
       .reduce((sum, p) => sum + p.amount, 0);
 
@@ -783,6 +792,14 @@ export async function syncSynergiaStateFromServer(): Promise<SynergiaState> {
       ...local,
       ...serverState,
       _updatedAt: serverTime || localTime,
+      monthlyFee:
+        typeof serverState.monthlyFee === "number" && serverState.monthlyFee > 0
+          ? serverState.monthlyFee
+          : local.monthlyFee,
+      enrollmentFee:
+        typeof serverState.enrollmentFee === "number" && serverState.enrollmentFee > 0
+          ? serverState.enrollmentFee
+          : local.enrollmentFee ?? 30,
       forms:
         Array.isArray(serverState.forms) && serverState.forms.length > 0
           ? serverState.forms
