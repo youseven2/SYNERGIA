@@ -887,3 +887,189 @@ export function generateAccountingLedgerPdf({
   drawSynergiaFooter(doc);
   doc.save(`Libro_Contable_SYNERGIA_${monthKey}.pdf`);
 }
+
+export interface AttendanceReportRow {
+  athleteId: string;
+  fullName: string;
+  category: string;
+  presentCount: number;
+  absentCount: number;
+}
+
+export interface AttendanceGroupSummaryRow {
+  category: string;
+  totalAthletes: number;
+  presentCount: number;
+  absentCount: number;
+}
+
+export function generateAttendanceReportPdf(params: {
+  categoryLabel: string;
+  periodLabel: string;
+  totalSessionDays: number;
+  totalAthletes: number;
+  totalPresent: number;
+  totalAbsent: number;
+  groupSummary: AttendanceGroupSummaryRow[];
+  rows: AttendanceReportRow[];
+}): void {
+  const doc = new jsPDF();
+  drawSynergiaLetterhead(doc, "Reporte Oficial de Asistencia e Inasistencia");
+
+  doc.setTextColor(15, 23, 42);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(13);
+  doc.text("REPORTE OFICIAL DE ASISTENCIA", 105, 53, { align: "center" });
+  doc.setDrawColor(0, 183, 164);
+  doc.setLineWidth(0.6);
+  doc.line(63, 55.5, 147, 55.5);
+
+  // Tarjeta resumen
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(203, 213, 225);
+  doc.setLineWidth(0.35);
+  doc.roundedRect(14, 60, 182, 22, 2.5, 2.5, "FD");
+  doc.setFillColor(126, 61, 151);
+  doc.rect(14, 60, 2.5, 22, "F");
+
+  doc.setTextColor(15, 23, 42);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(9);
+  doc.text(`Categoría / Grupo: ${params.categoryLabel}`, 20, 66.5);
+  doc.setFont("helvetica", "normal");
+  doc.text(
+    `Período: ${params.periodLabel} · Días / Jornadas: ${params.totalSessionDays}`,
+    20,
+    72.5
+  );
+  doc.text(
+    `Atletas: ${params.totalAthletes} · Asistencias: ${params.totalPresent} · Inasistencias: ${params.totalAbsent}`,
+    20,
+    78.5
+  );
+
+  let y = 90;
+
+  // Resumen por grupos (si aplica)
+  if (params.groupSummary.length > 0) {
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(9.5);
+    doc.setTextColor(15, 23, 42);
+    doc.text("RESUMEN POR GRUPOS", 14, y);
+    y += 5;
+
+    doc.setFillColor(15, 23, 42);
+    doc.roundedRect(14, y - 4.5, 182, 7.5, 1.5, 1.5, "F");
+    doc.setTextColor(255, 255, 255);
+    doc.setFontSize(8);
+    doc.text("Grupo / Categoría", 17, y);
+    doc.text("Total", 125, y);
+    doc.text("Asistieron", 146, y);
+    doc.text("No Asistieron", 172, y);
+    y += 6.5;
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    params.groupSummary.forEach((g, idx) => {
+      if (y > 268) {
+        drawSynergiaFooter(doc);
+        doc.addPage();
+        drawSynergiaLetterhead(doc, "Reporte de Asistencia (Cont.)");
+        y = 56;
+      }
+      if (idx % 2 === 0) {
+        doc.setFillColor(248, 250, 252);
+        doc.rect(14, y - 4, 182, 6.5, "F");
+      }
+      doc.setTextColor(15, 23, 42);
+      doc.text(g.category.split("(")[0].trim(), 17, y);
+      doc.text(String(g.totalAthletes), 128, y);
+      doc.setTextColor(5, 150, 105);
+      doc.text(String(g.presentCount), 152, y);
+      doc.setTextColor(225, 29, 72);
+      doc.text(String(g.absentCount), 180, y);
+      y += 6.5;
+    });
+    y += 6;
+  }
+
+  // Detalle por atleta
+  const drawAthleteHeader = (startY: number) => {
+    doc.setFillColor(15, 23, 42);
+    doc.roundedRect(14, startY - 5, 182, 8, 1.5, 1.5, "F");
+    doc.setTextColor(255, 255, 255);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8.2);
+    doc.text("#", 16.5, startY);
+    doc.text("ID Oficial", 23, startY);
+    doc.text("Nombre Completo", 55, startY);
+    doc.text("Grupo", 112, startY);
+    doc.text("Asist.", 152, startY);
+    doc.text("Inasist.", 168, startY);
+    doc.text("%", 187, startY);
+  };
+
+  if (y > 245) {
+    drawSynergiaFooter(doc);
+    doc.addPage();
+    drawSynergiaLetterhead(doc, "Reporte de Asistencia (Cont.)");
+    y = 56;
+  }
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(9.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text("DETALLE POR ATLETA", 14, y);
+  y += 6;
+  drawAthleteHeader(y);
+  y += 7;
+
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8);
+
+  params.rows.forEach((row, idx) => {
+    const nameLines = doc.splitTextToSize((row.fullName || "").trim().toUpperCase(), 54);
+    const catShort = row.category.split("(")[0].trim();
+    const catLines = doc.splitTextToSize(catShort, 36);
+    const maxLines = Math.max(nameLines.length, catLines.length);
+    const rowHeight = Math.max(7, maxLines * 4.3 + 2.5);
+
+    if (y + rowHeight > 272) {
+      drawSynergiaFooter(doc);
+      doc.addPage();
+      drawSynergiaLetterhead(doc, "Reporte de Asistencia (Cont.)");
+      y = 56;
+      drawAthleteHeader(y);
+      y += 7;
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8);
+    }
+
+    if (idx % 2 === 0) {
+      doc.setFillColor(248, 250, 252);
+      doc.rect(14, y - 4.2, 182, rowHeight, "F");
+    }
+    doc.setDrawColor(226, 232, 240);
+    doc.line(14, y - 4.2 + rowHeight, 196, y - 4.2 + rowHeight);
+
+    const total = row.presentCount + row.absentCount;
+    const pct = total > 0 ? Math.round((row.presentCount / total) * 100) : 0;
+
+    doc.setTextColor(15, 23, 42);
+    doc.text(String(idx + 1), 16.5, y);
+    doc.text(row.athleteId, 23, y);
+    doc.text(nameLines, 55, y);
+    doc.text(catLines, 112, y);
+    doc.setTextColor(5, 150, 105);
+    doc.text(String(row.presentCount), 155, y);
+    doc.setTextColor(225, 29, 72);
+    doc.text(String(row.absentCount), 172, y);
+    doc.setTextColor(15, 23, 42);
+    doc.text(`${pct}%`, 186, y);
+
+    y += rowHeight;
+  });
+
+  drawSynergiaFooter(doc);
+  doc.save(`Reporte_Asistencia_SYNERGIA_${params.periodLabel.replace(/\s+/g, "_")}.pdf`);
+}

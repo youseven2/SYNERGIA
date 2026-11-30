@@ -1,16 +1,19 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import jsQR from "jsqr";
 import {
   AttendanceRecord,
   AthleteProfile,
+  CHEER_CATEGORIES,
   SynergiaState,
   createRecordId,
   getAthletePaymentStatus,
+  getCurrentMonthKey,
   loadSynergiaState,
   saveSynergiaState,
 } from "@/lib/synergia-store";
+import { generateAttendanceReportPdf } from "@/lib/pdf-report";
 import { useI18n } from "@/components/I18nContext";
 
 interface AttendanceControlProps {
@@ -27,6 +30,17 @@ export function AttendanceControl({
   restrictedAthlete,
 }: AttendanceControlProps) {
   const { t } = useI18n();
+  const todayKey = (() => {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  })();
+  const [selectedDate, setSelectedDate] = useState(todayKey);
+  const [rollGroupFilter, setRollGroupFilter] = useState<string>("TODAS");
+  const [rollSearch, setRollSearch] = useState("");
+  const [reportCategory, setReportCategory] = useState<string>("TODAS");
+  const [reportMonth, setReportMonth] = useState(getCurrentMonthKey());
+  const [reportDate, setReportDate] = useState("");
+
   const [manualId, setManualId] = useState(
     restrictedAthlete?.athleteId ?? ""
   );
@@ -182,6 +196,22 @@ export function AttendanceControl({
       const now = new Date();
       const dateKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 
+      const alreadyToday = freshState.attendanceRecords.some(
+        (r) => r.athleteId === targetAthlete.athleteId && r.dateKey === dateKey
+      );
+
+      if (alreadyToday) {
+        setFeedback({
+          type: "success",
+          title: t("ASISTENCIA YA REGISTRADA HOY", "ATTENDANCE ALREADY RECORDED TODAY"),
+          detail: t(
+            `${targetAthlete.fullName} (${targetAthlete.athleteId}) · ${targetAthlete.category} — Ya cuenta con asistencia hoy (${dateKey}).`,
+            `${targetAthlete.fullName} (${targetAthlete.athleteId}) · ${targetAthlete.category} — Already checked in today (${dateKey}).`
+          ),
+        });
+        return;
+      }
+
       const record: AttendanceRecord = {
         id: createRecordId("att"),
         athleteId: targetAthlete.athleteId,
@@ -289,7 +319,138 @@ export function AttendanceControl({
       )
     : state.attendanceRecords;
 
+  const allCategories = useMemo(() => {
+    const extras = state.athletes
+      .map((a) => a.category)
+      .filter((cat) => !CHEER_CATEGORIES.includes(cat as (typeof CHEER_CATEGORIES)[number]));
+    return [...CHEER_CATEGORIES, ...Array.from(new Set(extras))];
+  }, [state.athletes]);
+
+  const attendedRecordsOnDate = useMemo(() => {
+    const map = new Map<string, AttendanceRecord>();
+    for (const rec of state.attendanceRecords) {
+      if (rec.dateKey === selectedDate && !map.has(rec.athleteId)) {
+        map.set(rec.athleteId, rec);
+      }
+    }
+    return map;
+  }, [state.attendanceRecords, selectedDate]);
+
+  const dailyGroupStats = useMemo(() => {
+    return allCategories
+      .map((cat) => {
+        const groupAthletes = state.athletes.filter((a) => a.category === cat);
+        const presentCount = groupAthletes.filter((a) =>
+          attendedRecordsOnDate.has(a.athleteId)
+        ).length;
+        const totalAthletes = groupAthletes.length;
+        const absentCount = Math.max(0, totalAthletes - presentCount);
+        return {
+          category: cat,
+          totalAthletes,
+          presentCount,
+          absentCount,
+        };
+      })
+      .filter((g) => g.totalAthletes > 0);
+  }, [allCategories, state.athletes, attendedRecordsOnDate]);
+
+  const dailyTotals = useMemo(() => {
+    const total = state.athletes.length;
+    const present = state.athletes.filter((a) =>
+      attendedRecordsOnDate.has(a.athleteId)
+    ).length;
+    return {
+      total,
+      present,
+      absent: Math.max(0, total - present),
+    };
+  }, [state.athletes, attendedRecordsOnDate]);
+
+  const rollCallGroups = useMemo(() => {
+    const q = rollSearch.trim().toLowerCase();
+    return allCategories
+      .filter((cat) => rollGroupFilter === "TODAS" || cat === rollGroupFilter)
+      .map((cat) => {
+        const athletes = state.athletes
+          .filter((a) => a.category === cat)
+          .filter((a) => {
+            if (!q) return true;
+            return (
+              a.fullName.toLowerCase().includes(q) ||
+              a.athleteId.toLowerCase().includes(q) ||
+              (a.documentId || "").toLowerCase().includes(q)
+            );
+          });
+        return { category: cat, athletes };
+      })
+      .filter((g) => g.athletes.length > 0);
+  }, [allCategories, rollGroupFilter, rollSearch, state.athletes]);
+
+  const reportData = useMemo(() => {
+    const targetAthletes = state.athletes.filter(
+      (a) => reportCategory === "TODAS" || a.category === reportCategory
+    );
+
+    const sessionDaysSet = new Set<string>();
+    if (reportDate) {
+      sessionDaysSet.add(reportDate);
+    } else {
+      for (const rec of state.attendanceRecords) {
+        if (!rec.dateKey.startsWith(reportMonth)) continue;
+        if (reportCategory !== "TODAS" && rec.category !== reportCategory) continue;
+        sessionDaysSet.add(rec.dateKey);
+      }
+    }
+    const totalSessionDays = sessionDaysSet.size;
+
+    const rows = targetAthletes.map((ath) => {
+      const attendedDays = new Set<string>();
+      for (const rec of state.attendanceRecords) {
+        if (rec.athleteId !== ath.athleteId) continue;
+        if (sessionDaysSet.has(rec.dateKey)) {
+          attendedDays.add(rec.dateKey);
+        }
+      }
+      const presentCount = attendedDays.size;
+      const absentCount = Math.max(0, totalSessionDays - presentCount);
+      return {
+        athleteId: ath.athleteId,
+        fullName: ath.fullName,
+        category: ath.category,
+        presentCount,
+        absentCount,
+      };
+    });
+
+    const totalPresent = rows.reduce((sum, r) => sum + r.presentCount, 0);
+    const totalAbsent = rows.reduce((sum, r) => sum + r.absentCount, 0);
+
+    const groupSummary = allCategories
+      .filter((cat) => reportCategory === "TODAS" || cat === reportCategory)
+      .map((cat) => {
+        const groupRows = rows.filter((r) => r.category === cat);
+        if (groupRows.length === 0) return null;
+        return {
+          category: cat,
+          totalAthletes: groupRows.length,
+          presentCount: groupRows.reduce((s, r) => s + r.presentCount, 0),
+          absentCount: groupRows.reduce((s, r) => s + r.absentCount, 0),
+        };
+      })
+      .filter((g): g is NonNullable<typeof g> => g !== null);
+
+    return {
+      totalSessionDays,
+      rows,
+      totalPresent,
+      totalAbsent,
+      groupSummary,
+    };
+  }, [state.athletes, state.attendanceRecords, reportCategory, reportMonth, reportDate, allCategories]);
+
   return (
+    <div className="space-y-6">
     <div className="grid gap-6 lg:grid-cols-2">
       {/* Panel de Escaneo QR e ID */}
       <div className="rounded-3xl border border-white/10 bg-[#0D1322] p-6 space-y-5">
@@ -421,41 +582,427 @@ export function AttendanceControl({
         )}
       </div>
 
-      {/* Historial de asistencias validadas */}
+      {/* Historial / Resumen del Día */}
       <div className="rounded-3xl border border-white/10 bg-[#0D1322] p-6 space-y-4">
-        <h2 className="text-lg font-bold text-white">
-          {t("Asistencias Validadas", "Validated Attendance")} ({visibleRecords.length})
-        </h2>
+        {!restrictedAthlete ? (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold text-white">
+                  {t("Resumen de Asistencia del Día por Grupos", "Daily Attendance Summary by Group")}
+                </h2>
+                <p className="text-xs text-slate-400">
+                  {t("Total de atletas que asistieron y no asistieron", "Total athletes present and absent")}
+                </p>
+              </div>
+              <input
+                type="date"
+                value={selectedDate}
+                onChange={(e) => setSelectedDate(e.target.value)}
+                className="rounded-xl border border-white/15 bg-[#070B14] px-3 py-2 text-xs text-white focus:border-[#00B7A4] focus:outline-none"
+              />
+            </div>
 
-        {visibleRecords.length === 0 ? (
-          <p className="py-10 text-center text-xs text-slate-400">
-            {t("No hay asistencias registradas todavía.", "No attendance records yet.")}
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="rounded-2xl border border-white/10 bg-[#070B14] p-3 text-center">
+                <span className="block text-[10px] uppercase tracking-wider text-slate-400">
+                  {t("Total Atletas", "Total Athletes")}
+                </span>
+                <span className="text-xl font-black text-white">{dailyTotals.total}</span>
+              </div>
+              <div className="rounded-2xl border border-emerald-500/40 bg-emerald-500/15 p-3 text-center">
+                <span className="block text-[10px] uppercase tracking-wider text-emerald-300">
+                  {t("Asistieron", "Present")}
+                </span>
+                <span className="text-xl font-black text-emerald-300">{dailyTotals.present}</span>
+              </div>
+              <div className="rounded-2xl border border-rose-500/40 bg-rose-500/15 p-3 text-center">
+                <span className="block text-[10px] uppercase tracking-wider text-rose-300">
+                  {t("No Asistieron", "Absent")}
+                </span>
+                <span className="text-xl font-black text-rose-300">{dailyTotals.absent}</span>
+              </div>
+            </div>
+
+            {dailyGroupStats.length === 0 ? (
+              <p className="py-6 text-center text-xs text-slate-400">
+                {t("No hay atletas registrados en la escuela.", "No athletes registered yet.")}
+              </p>
+            ) : (
+              <div className="space-y-2 max-h-[290px] overflow-y-auto pr-1">
+                {dailyGroupStats.map((g) => (
+                  <div
+                    key={g.category}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#070B14]/80 px-3.5 py-2.5 text-xs"
+                  >
+                    <span className="font-bold text-white truncate max-w-[230px]">
+                      {g.category}
+                    </span>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="rounded-lg bg-white/5 px-2 py-0.5 text-[11px] font-bold text-slate-300">
+                        Total: {g.totalAthletes}
+                      </span>
+                      <span className="rounded-lg bg-emerald-500/20 border border-emerald-500/35 px-2 py-0.5 text-[11px] font-extrabold text-emerald-300">
+                        ✓ {g.presentCount}
+                      </span>
+                      <span className="rounded-lg bg-rose-500/20 border border-rose-500/35 px-2 py-0.5 text-[11px] font-extrabold text-rose-300">
+                        ✕ {g.absentCount}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            <h2 className="text-lg font-bold text-white">
+              {t("Asistencias Validadas", "Validated Attendance")} ({visibleRecords.length})
+            </h2>
+
+            {visibleRecords.length === 0 ? (
+              <p className="py-10 text-center text-xs text-slate-400">
+                {t("No hay asistencias registradas todavía.", "No attendance records yet.")}
+              </p>
+            ) : (
+              <div className="space-y-2.5 max-h-[460px] overflow-y-auto pr-1">
+                {visibleRecords.map((rec) => (
+                  <div
+                    key={rec.id}
+                    className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#070B14]/80 p-3.5 text-xs"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-bold text-white">{rec.athleteName}</p>
+                      <p className="font-mono text-[11px] text-amber-300">{rec.athleteId}</p>
+                      <p className="truncate text-[11px] text-slate-400">{rec.category}</p>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <span className="rounded-md bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-300">
+                        {rec.method === "qr" ? "QR" : "ID"}
+                      </span>
+                      <p className="mt-1 text-[11px] text-slate-400">
+                        {rec.dateKey}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+
+    {/* LISTA DE LLAMADO POR GRUPOS (ROJO = SIN ASISTENCIA, VERDE = ASISTIÓ) */}
+    {!restrictedAthlete && (
+      <div className="rounded-3xl border border-white/10 bg-[#0D1322] p-6 space-y-5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div>
+            <h2 className="text-lg font-bold text-white">
+              {t("Lista de Llamado por Grupos", "Group Roll-Call List")} ({selectedDate})
+            </h2>
+            <p className="text-xs text-slate-400 mt-0.5">
+              {t(
+                "Recuadro rojo: aún sin asistencia · Recuadro verde: asistencia validada al escanear QR o ID.",
+                "Red box: absent · Green box: attendance validated on QR/ID scan."
+              )}
+            </p>
+          </div>
+
+          <div className="flex flex-col sm:flex-row flex-wrap gap-2.5">
+            <input
+              type="text"
+              value={rollSearch}
+              onChange={(e) => setRollSearch(e.target.value)}
+              placeholder={t("Buscar atleta o ID...", "Search athlete or ID...")}
+              className="rounded-xl border border-white/15 bg-[#070B14] px-3.5 py-2 text-xs text-white placeholder:text-slate-500 focus:border-[#00B7A4] focus:outline-none"
+            />
+            <select
+              value={rollGroupFilter}
+              onChange={(e) => setRollGroupFilter(e.target.value)}
+              className="rounded-xl border border-white/15 bg-[#070B14] px-3.5 py-2 text-xs font-semibold text-white focus:border-[#00B7A4] focus:outline-none"
+            >
+              <option value="TODAS">
+                {t("Todos los grupos", "All groups")} ({state.athletes.length})
+              </option>
+              {allCategories.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat} ({state.athletes.filter((a) => a.category === cat).length})
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {rollCallGroups.length === 0 ? (
+          <p className="py-8 text-center text-xs text-slate-400">
+            {t("No hay atletas que coincidan con el filtro.", "No athletes match the current filter.")}
           </p>
         ) : (
-          <div className="space-y-2.5 max-h-[460px] overflow-y-auto pr-1">
-            {visibleRecords.map((rec) => (
-              <div
-                key={rec.id}
-                className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#070B14]/80 p-3.5 text-xs"
-              >
-                <div className="min-w-0">
-                  <p className="truncate font-bold text-white">{rec.athleteName}</p>
-                  <p className="font-mono text-[11px] text-amber-300">{rec.athleteId}</p>
-                  <p className="truncate text-[11px] text-slate-400">{rec.category}</p>
+          <div className="space-y-6">
+            {rollCallGroups.map((group) => {
+              const presentInGroup = group.athletes.filter((a) =>
+                attendedRecordsOnDate.has(a.athleteId)
+              ).length;
+              const absentInGroup = group.athletes.length - presentInGroup;
+              return (
+                <div key={group.category} className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-2">
+                    <h3 className="text-sm font-extrabold text-white">
+                      {group.category}
+                    </h3>
+                    <div className="flex items-center gap-2 text-[11px] font-bold">
+                      <span className="rounded-lg bg-emerald-500/20 px-2.5 py-0.5 text-emerald-300">
+                        {t("Asistieron", "Present")}: {presentInGroup}
+                      </span>
+                      <span className="rounded-lg bg-rose-500/20 px-2.5 py-0.5 text-rose-300">
+                        {t("Faltan", "Absent")}: {absentInGroup}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                    {group.athletes.map((ath) => {
+                      const record = attendedRecordsOnDate.get(ath.athleteId);
+                      const isPresent = Boolean(record);
+                      return (
+                        <div
+                          key={ath.athleteId}
+                          className={`flex items-center justify-between gap-3 rounded-2xl border p-3.5 transition-all ${
+                            isPresent
+                              ? "border-emerald-500/70 bg-emerald-500/15 text-emerald-50 shadow-sm shadow-emerald-500/10"
+                              : "border-rose-500/70 bg-rose-500/15 text-rose-50"
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate text-xs font-extrabold text-white">
+                              {ath.fullName}
+                            </p>
+                            <p className="font-mono text-[10px] text-amber-200">
+                              {ath.athleteId}
+                            </p>
+                            <span
+                              className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[10px] font-extrabold uppercase ${
+                                isPresent
+                                  ? "bg-emerald-500/30 text-emerald-200"
+                                  : "bg-rose-500/30 text-rose-200"
+                              }`}
+                            >
+                              {isPresent
+                                ? `${t("Asistió", "Present")} · ${record?.method === "qr" ? "QR" : "ID"}`
+                                : t("Sin asistencia", "Absent")}
+                            </span>
+                          </div>
+                          {!isPresent && (
+                            <button
+                              type="button"
+                              onClick={() => validateAndRecord(ath.athleteId, "manual")}
+                              className="shrink-0 rounded-xl border border-white/20 bg-black/30 px-2.5 py-1.5 text-[10px] font-bold text-white hover:bg-emerald-500 hover:text-slate-950 transition cursor-pointer"
+                            >
+                              {t("Validar", "Check in")}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
-                <div className="text-right shrink-0">
-                  <span className="rounded-md bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-300">
-                    {rec.method === "qr" ? "QR" : "ID"}
-                  </span>
-                  <p className="mt-1 text-[11px] text-slate-400">
-                    {rec.dateKey}
-                  </p>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
+    )}
+
+    {/* REPORTE MENSUAL / POR DÍA / POR CATEGORÍA DE ASISTENCIAS E INASISTENCIAS */}
+    {!restrictedAthlete && (
+      <div className="rounded-3xl border border-white/10 bg-[#0D1322] p-6 space-y-5">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+          <div>
+            <h2 className="text-lg font-bold text-white">
+              {t(
+                "Reporte de Asistencias e Inasistencias",
+                "Attendance & Absence Report"
+              )}
+            </h2>
+            <p className="text-xs text-slate-400 mt-1">
+              {t(
+                "Filtra por categoría, mes o día específico para contabilizar asistencias e inasistencias por atleta.",
+                "Filter by category, month, or specific day to count attendance and absences per athlete."
+              )}
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-end gap-2.5">
+            <div>
+              <label className="block text-[10px] font-semibold text-slate-300 mb-1">
+                {t("Categoría / Grupo", "Category / Group")}
+              </label>
+              <select
+                value={reportCategory}
+                onChange={(e) => setReportCategory(e.target.value)}
+                className="rounded-xl border border-white/15 bg-[#070B14] px-3 py-2 text-xs font-semibold text-white"
+              >
+                <option value="TODAS">
+                  {t("Toda la escuela", "Entire academy")}
+                </option>
+                {allCategories.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-semibold text-slate-300 mb-1">
+                {t("Mes", "Month")}
+              </label>
+              <input
+                type="month"
+                value={reportMonth}
+                onChange={(e) => {
+                  setReportMonth(e.target.value);
+                  setReportDate("");
+                }}
+                className="rounded-xl border border-white/15 bg-[#070B14] px-3 py-2 text-xs text-white"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-semibold text-slate-300 mb-1">
+                {t("Día específico (opcional)", "Specific day (optional)")}
+              </label>
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="date"
+                  value={reportDate}
+                  onChange={(e) => setReportDate(e.target.value)}
+                  className="rounded-xl border border-white/15 bg-[#070B14] px-3 py-2 text-xs text-white"
+                />
+                {reportDate && (
+                  <button
+                    type="button"
+                    onClick={() => setReportDate("")}
+                    className="rounded-xl border border-white/15 bg-white/5 px-2.5 py-2 text-[11px] font-bold text-slate-300 hover:bg-white/10 cursor-pointer"
+                  >
+                    {t("Todo el mes", "Full month")}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <button
+              type="button"
+              disabled={reportData.rows.length === 0}
+              onClick={() =>
+                generateAttendanceReportPdf({
+                  categoryLabel:
+                    reportCategory === "TODAS"
+                      ? t("Toda la escuela", "Entire academy")
+                      : reportCategory,
+                  periodLabel: reportDate ? `Día ${reportDate}` : `Mes ${reportMonth}`,
+                  totalSessionDays: reportData.totalSessionDays,
+                  totalAthletes: reportData.rows.length,
+                  totalPresent: reportData.totalPresent,
+                  totalAbsent: reportData.totalAbsent,
+                  groupSummary: reportData.groupSummary,
+                  rows: reportData.rows,
+                })
+              }
+              className="rounded-xl bg-[#00B7A4] px-4 py-2 text-xs font-extrabold text-slate-950 hover:bg-[#14CEBA] disabled:opacity-40 cursor-pointer"
+            >
+              📄 {t("Descargar Reporte PDF", "Download PDF Report")}
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="rounded-2xl border border-white/10 bg-[#070B14] p-3">
+            <span className="block text-[10px] uppercase text-slate-400">
+              {t("Días contabilizados", "Days counted")}
+            </span>
+            <span className="text-lg font-black text-white">
+              {reportData.totalSessionDays}
+            </span>
+          </div>
+          <div className="rounded-2xl border border-white/10 bg-[#070B14] p-3">
+            <span className="block text-[10px] uppercase text-slate-400">
+              {t("Atletas en filtro", "Filtered athletes")}
+            </span>
+            <span className="text-lg font-black text-white">
+              {reportData.rows.length}
+            </span>
+          </div>
+          <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3">
+            <span className="block text-[10px] uppercase text-emerald-300">
+              {t("Total Asistencias", "Total Present")}
+            </span>
+            <span className="text-lg font-black text-emerald-300">
+              {reportData.totalPresent}
+            </span>
+          </div>
+          <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-3">
+            <span className="block text-[10px] uppercase text-rose-300">
+              {t("Total Inasistencias", "Total Absences")}
+            </span>
+            <span className="text-lg font-black text-rose-300">
+              {reportData.totalAbsent}
+            </span>
+          </div>
+        </div>
+
+        {reportData.rows.length === 0 ? (
+          <p className="py-8 text-center text-xs text-slate-400">
+            {t("No hay atletas en esta categoría.", "No athletes in this category.")}
+          </p>
+        ) : (
+          <div className="overflow-x-auto max-h-[380px] overflow-y-auto rounded-2xl border border-white/10">
+            <table className="w-full text-left text-xs">
+              <thead className="sticky top-0 bg-[#070B14] text-[11px] uppercase tracking-wider text-slate-400 border-b border-white/10">
+                <tr>
+                  <th className="px-4 py-3">#</th>
+                  <th className="px-4 py-3">{t("Atleta", "Athlete")}</th>
+                  <th className="px-4 py-3">{t("Grupo", "Group")}</th>
+                  <th className="px-4 py-3 text-center">{t("Asistencias", "Present")}</th>
+                  <th className="px-4 py-3 text-center">{t("Inasistencias", "Absences")}</th>
+                  <th className="px-4 py-3 text-right">%</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5 bg-[#070B14]/60">
+                {reportData.rows.map((row, idx) => {
+                  const total = row.presentCount + row.absentCount;
+                  const pct = total > 0 ? Math.round((row.presentCount / total) * 100) : 0;
+                  return (
+                    <tr key={row.athleteId} className="hover:bg-white/[0.03]">
+                      <td className="px-4 py-2.5 text-slate-400">{idx + 1}</td>
+                      <td className="px-4 py-2.5">
+                        <p className="font-bold text-white">{row.fullName}</p>
+                        <p className="font-mono text-[10px] text-amber-300">{row.athleteId}</p>
+                      </td>
+                      <td className="px-4 py-2.5 text-slate-300">{row.category}</td>
+                      <td className="px-4 py-2.5 text-center">
+                        <span className="inline-block rounded-lg bg-emerald-500/20 px-2.5 py-0.5 font-extrabold text-emerald-300">
+                          {row.presentCount}
+                        </span>
+                      </td>
+                      <td className="px-4 py-2.5 text-center">
+                        <span className="inline-block rounded-lg bg-rose-500/20 px-2.5 py-0.5 font-extrabold text-rose-300">
+                          {row.absentCount}
+                        </span>
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-mono font-bold text-white">
+                        {pct}%
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    )}
     </div>
   );
 }
