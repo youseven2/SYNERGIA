@@ -1475,6 +1475,7 @@ export function CoachDashboard({
       role: newSysRole,
       fullName: newSysFullName.trim(),
       accessLevel: newSysRole === "Administrador" ? "admin" : "estandar",
+      mustChangePassword: newSysRole === "Entrenador",
     };
 
     logAndCommit(
@@ -1874,7 +1875,7 @@ export function CoachDashboard({
 
       {/* Menú Principal estilo Mosaico Metro (o barra compacta cuando hay un módulo abierto) */}
       {activeTab === "menu" ? (
-        <section className="space-y-4">
+        <section className={isCoachOnly ? "mx-auto max-w-3xl space-y-5 py-4" : "space-y-4"}>
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-bold uppercase tracking-[0.18em] text-slate-300">
               {t("Módulos del Sistema", "System Modules")}
@@ -1884,7 +1885,13 @@ export function CoachDashboard({
             </span>
           </div>
 
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 auto-rows-[132px] sm:auto-rows-[148px]">
+          <div
+            className={
+              isCoachOnly
+                ? "grid grid-cols-1 sm:grid-cols-2 gap-4 auto-rows-[148px]"
+                : "grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 auto-rows-[132px] sm:auto-rows-[148px]"
+            }
+          >
             {/* 1. INSCRIPCION (Wide Tile) */}
             {!isCoachOnly && (
             <button
@@ -2096,7 +2103,7 @@ export function CoachDashboard({
             <button
               type="button"
               onClick={() => setActiveTab("asistencia")}
-              className="col-span-2 group relative flex flex-col justify-between overflow-hidden rounded-xl border border-emerald-400/40 bg-gradient-to-r from-[#065F46] via-[#0F766E] to-[#4A1C5C] p-4 sm:p-5 text-left shadow-lg transition-all duration-200 hover:scale-[1.015] hover:border-[#4CE4D4] cursor-pointer"
+              className={`${isCoachOnly ? "col-span-1" : "col-span-2"} group relative flex flex-col justify-between overflow-hidden rounded-xl border border-emerald-400/40 bg-gradient-to-r from-[#065F46] via-[#0F766E] to-[#4A1C5C] p-4 sm:p-5 text-left shadow-lg transition-all duration-200 hover:scale-[1.015] hover:border-[#4CE4D4] cursor-pointer`}
             >
               <div className="flex items-start justify-between">
                 <svg className="h-9 w-9 text-white/95" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
