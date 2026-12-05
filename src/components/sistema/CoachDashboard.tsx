@@ -245,6 +245,7 @@ export function CoachDashboard({
   const [chargeAmount, setChargeAmount] = useState("");
   const [chargeDueDate, setChargeDueDate] = useState("");
   const [chargeDesc, setChargeDesc] = useState("");
+  const [chargeMaxInstallments, setChargeMaxInstallments] = useState<1 | 2 | 3>(1);
   const [specialChargeModalOpen, setSpecialChargeModalOpen] = useState(false);
   const [pendingPaymentsModalOpen, setPendingPaymentsModalOpen] = useState(false);
   const [selectedPendingPaymentId, setSelectedPendingPaymentId] = useState<string | null>(null);
@@ -1032,6 +1033,9 @@ export function CoachDashboard({
       description: chargeDesc.trim() || undefined,
       amount: amountNum,
       dueDate: chargeDueDate || undefined,
+      allowInstallments: chargeMaxInstallments > 1,
+      maxInstallments:
+        chargeMaxInstallments > 1 ? (chargeMaxInstallments as 2 | 3) : undefined,
       createdAt: new Date().toISOString(),
       createdBy: currentUser?.username ?? "admin",
     };
@@ -1042,12 +1046,13 @@ export function CoachDashboard({
       },
       "CREACION",
       "Contabilidad (Cobros Especiales)",
-      `Cobro extraordinario/torneo creado: "${newCharge.title}" ($${newCharge.amount.toFixed(2)}).`
+      `Cobro extraordinario/torneo creado: "${newCharge.title}" ($${newCharge.amount.toFixed(2)})${newCharge.allowInstallments ? ` · Hasta ${newCharge.maxInstallments} pagos` : ""}.`
     );
     setChargeTitle("");
     setChargeAmount("");
     setChargeDueDate("");
     setChargeDesc("");
+    setChargeMaxInstallments(1);
     setSpecialChargeModalOpen(false);
   }
 
@@ -1152,6 +1157,16 @@ export function CoachDashboard({
       "MODIFICACION",
       "Contabilidad",
       `Monto de inscripción actualizado a $${val}.`
+    );
+  }
+
+  function handleToggleMonthlyAbono() {
+    const nextAllow = !(state.allowMonthlyAbono ?? true);
+    logAndCommit(
+      { ...state, allowMonthlyAbono: nextAllow },
+      "MODIFICACION",
+      "Contabilidad",
+      `Sistema de abonos mensuales ${nextAllow ? "habilitado" : "deshabilitado"}.`
     );
   }
 
@@ -3216,6 +3231,20 @@ export function CoachDashboard({
                   {t("Actualizar", "Update")}
                 </button>
               </form>
+
+              <button
+                type="button"
+                onClick={handleToggleMonthlyAbono}
+                className={`rounded-xl border px-3 py-2 text-xs font-extrabold transition cursor-pointer ${
+                  (state.allowMonthlyAbono ?? true)
+                    ? "border-emerald-400/50 bg-emerald-500/20 text-emerald-200 hover:bg-emerald-500/30"
+                    : "border-rose-400/50 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25"
+                }`}
+              >
+                {(state.allowMonthlyAbono ?? true)
+                  ? t("Abonos Mensuales: Activos", "Monthly Installments: ON")
+                  : t("Abonos Mensuales: Desactivados", "Monthly Installments: OFF")}
+              </button>
 
               <button
                 type="button"
@@ -5390,6 +5419,34 @@ export function CoachDashboard({
               </div>
             </div>
 
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-slate-200">
+                {t("Modalidad de Pago del Evento / Actividad", "Event / Activity Payment Plan")}
+              </label>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    { val: 1, label: t("1 Pago (Completo)", "1 Payment (Full)") },
+                    { val: 2, label: t("Hasta 2 Pagos", "Up to 2 Payments") },
+                    { val: 3, label: t("Hasta 3 Pagos", "Up to 3 Payments") },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.val}
+                    type="button"
+                    onClick={() => setChargeMaxInstallments(opt.val)}
+                    className={`rounded-xl border py-2 px-2 text-xs font-bold transition cursor-pointer ${
+                      chargeMaxInstallments === opt.val
+                        ? "border-purple-400 bg-purple-500/25 text-purple-100"
+                        : "border-white/15 bg-[#070B14] text-slate-300 hover:text-white"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
@@ -5656,6 +5713,17 @@ export function CoachDashboard({
                           {t("Fecha límite:", "Due:")} {chg.dueDate}
                         </p>
                       )}
+                      <span
+                        className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          chg.allowInstallments
+                            ? "bg-purple-500/20 text-purple-200"
+                            : "bg-white/10 text-slate-300"
+                        }`}
+                      >
+                        {chg.allowInstallments
+                          ? t(`Fraccionado: hasta ${chg.maxInstallments} pagos`, `Installments: up to ${chg.maxInstallments}`)
+                          : t("Solo pago completo", "Full payment only")}
+                      </span>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       <span className="font-mono text-sm font-extrabold text-purple-200">

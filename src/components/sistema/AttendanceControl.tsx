@@ -232,11 +232,21 @@ export function AttendanceControl({
 
       setFeedback({
         type: "success",
-        title: t("ASISTENCIA VALIDADA", "ATTENDANCE VALIDATED"),
-        detail: t(
-          `${targetAthlete.fullName} (${targetAthlete.athleteId}) · ${targetAthlete.category} — Solvente al día.`,
-          `${targetAthlete.fullName} (${targetAthlete.athleteId}) · ${targetAthlete.category} — Account up to date.`
-        ),
+        title: payStatus.hasPartialAbono
+          ? t(
+              "ASISTENCIA VALIDADA (CON ABONO PARCIAL)",
+              "ATTENDANCE VALIDATED (PARTIAL INSTALLMENT)"
+            )
+          : t("ASISTENCIA VALIDADA", "ATTENDANCE VALIDATED"),
+        detail: payStatus.hasPartialAbono
+          ? t(
+              `${targetAthlete.fullName} (${targetAthlete.athleteId}) · ${targetAthlete.category} — Abonado: $${payStatus.paidAmountCurrentMonth.toFixed(2)} / $${(freshState.monthlyFee || 30).toFixed(2)} (Resta $${payStatus.remainingCurrentMonth.toFixed(2)} por completar).`,
+              `${targetAthlete.fullName} (${targetAthlete.athleteId}) · ${targetAthlete.category} — Partial payment: $${payStatus.paidAmountCurrentMonth.toFixed(2)} / $${(freshState.monthlyFee || 30).toFixed(2)} ($${payStatus.remainingCurrentMonth.toFixed(2)} remaining).`
+            )
+          : t(
+              `${targetAthlete.fullName} (${targetAthlete.athleteId}) · ${targetAthlete.category} — Solvente al día.`,
+              `${targetAthlete.fullName} (${targetAthlete.athleteId}) · ${targetAthlete.category} — Account up to date.`
+            ),
       });
     },
     [onStateChange, recordedBy, t]

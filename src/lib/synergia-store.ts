@@ -116,7 +116,12 @@ export interface SystemUser {
   accessLevel?: "admin" | "estandar";
 }
 
-export type PaymentMethod = "transferencia" | "pago_movil" | "efectivo" | "zelle";
+export type PaymentMethod =
+  | "transferencia"
+  | "pago_movil"
+  | "efectivo"
+  | "zelle"
+  | "binance";
 export type PaymentStatus = "pendiente" | "aprobado" | "rechazado";
 
 export interface ZelleRequest {
@@ -153,6 +158,9 @@ export interface AthletePayment {
   paymentConceptLabel?: string;
   relatedRequestId?: string;
   relatedChargeId?: string;
+  paymentPlan?: "completo" | "abono";
+  installmentTotal?: 1 | 2 | 3;
+  installmentNumber?: number;
 }
 
 export interface PaymentNotification {
@@ -201,6 +209,8 @@ export interface SpecialCharge {
   description?: string;
   amount: number;
   dueDate?: string;
+  allowInstallments?: boolean;
+  maxInstallments?: 2 | 3;
   createdAt: string;
   createdBy: string;
 }
@@ -291,6 +301,7 @@ export interface SynergiaState {
   systemUsers: SystemUser[];
   monthlyFee: number;
   enrollmentFee?: number;
+  allowMonthlyAbono?: boolean;
   payments: AthletePayment[];
   paymentNotifications: PaymentNotification[];
   materialRequests: MaterialRequest[];
@@ -516,6 +527,7 @@ export function loadSynergiaState(): SynergiaState {
       systemUsers: DEFAULT_SYSTEM_USERS,
       monthlyFee: 30,
       enrollmentFee: 30,
+      allowMonthlyAbono: true,
       payments: [],
       paymentNotifications: [],
       materialRequests: [],
@@ -537,6 +549,7 @@ export function loadSynergiaState(): SynergiaState {
         systemUsers: DEFAULT_SYSTEM_USERS,
         monthlyFee: 30,
       enrollmentFee: 30,
+      allowMonthlyAbono: true,
         payments: [],
         paymentNotifications: [],
         materialRequests: [],
@@ -572,6 +585,10 @@ export function loadSynergiaState(): SynergiaState {
         typeof parsed.enrollmentFee === "number" && parsed.enrollmentFee > 0
           ? parsed.enrollmentFee
           : 30,
+      allowMonthlyAbono:
+        typeof parsed.allowMonthlyAbono === "boolean"
+          ? parsed.allowMonthlyAbono
+          : true,
       payments: Array.isArray(parsed.payments) ? parsed.payments : [],
       paymentNotifications: Array.isArray(parsed.paymentNotifications)
         ? parsed.paymentNotifications
@@ -610,6 +627,7 @@ export function loadSynergiaState(): SynergiaState {
       systemUsers: DEFAULT_SYSTEM_USERS,
       monthlyFee: 30,
       enrollmentFee: 30,
+      allowMonthlyAbono: true,
       payments: [],
       paymentNotifications: [],
       materialRequests: [],
@@ -638,6 +656,9 @@ export interface AthletePaymentStatusInfo {
   previousMonth: string;
   paidCurrentMonth: boolean;
   paidPreviousMonth: boolean;
+  paidAmountCurrentMonth: number;
+  remainingCurrentMonth: number;
+  hasPartialAbono: boolean;
   consecutiveUnpaidMonths: number;
   isOverdue: boolean;
   isSuspended: boolean;
@@ -665,7 +686,10 @@ export function getAthletePaymentStatus(
       )
       .reduce((sum, p) => sum + p.amount, 0);
 
-  const paidCurrentMonth = approvedFor(currentMonth) >= fee;
+  const paidAmountCurrentMonth = approvedFor(currentMonth);
+  const remainingCurrentMonth = Math.max(0, fee - paidAmountCurrentMonth);
+  const hasPartialAbono = paidAmountCurrentMonth > 0 && paidAmountCurrentMonth < fee;
+  const paidCurrentMonth = paidAmountCurrentMonth >= fee;
   const paidPreviousMonth = approvedFor(previousMonth) >= fee;
 
   const formalizedMonth = athlete.formalizedAt
@@ -675,7 +699,12 @@ export function getAthletePaymentStatus(
   let consecutiveUnpaidMonths = 0;
   let isSuspended = false;
 
-  if (!paidCurrentMonth && !paidPreviousMonth && formalizedMonth <= previousMonth) {
+  if (
+    paidAmountCurrentMonth === 0 &&
+    !paidCurrentMonth &&
+    !paidPreviousMonth &&
+    formalizedMonth <= previousMonth
+  ) {
     consecutiveUnpaidMonths = 2;
     isSuspended = true;
   } else if (!paidCurrentMonth) {
@@ -687,8 +716,11 @@ export function getAthletePaymentStatus(
     previousMonth,
     paidCurrentMonth,
     paidPreviousMonth,
+    paidAmountCurrentMonth,
+    remainingCurrentMonth,
+    hasPartialAbono,
     consecutiveUnpaidMonths,
-    isOverdue: !paidCurrentMonth || isSuspended,
+    isOverdue: (!paidCurrentMonth && !hasPartialAbono) || isSuspended,
     isSuspended,
   };
 }
@@ -800,6 +832,10 @@ export async function syncSynergiaStateFromServer(): Promise<SynergiaState> {
         typeof serverState.enrollmentFee === "number" && serverState.enrollmentFee > 0
           ? serverState.enrollmentFee
           : local.enrollmentFee ?? 30,
+      allowMonthlyAbono:
+        typeof serverState.allowMonthlyAbono === "boolean"
+          ? serverState.allowMonthlyAbono
+          : local.allowMonthlyAbono ?? true,
       forms:
         Array.isArray(serverState.forms) && serverState.forms.length > 0
           ? serverState.forms

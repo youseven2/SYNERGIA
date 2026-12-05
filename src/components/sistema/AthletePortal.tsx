@@ -135,13 +135,16 @@ export function AthletePortal({
   const [payCashPhoto, setPayCashPhoto] = useState("");
   const [payNotes, setPayNotes] = useState("");
   const [paySuccess, setPaySuccess] = useState<string | null>(null);
+  const [payPlan, setPayPlan] = useState<"completo" | "abono">("completo");
+  const [selectedInstallmentNumber, setSelectedInstallmentNumber] = useState<number>(1);
 
-  // Ventana flotante de Métodos de Pago (Pago Móvil, Efectivo, Zelle)
+  // Ventana flotante de Métodos de Pago (Pago Móvil, Efectivo, Zelle, Binance)
   const [showPaymentMethodsModal, setShowPaymentMethodsModal] = useState(false);
   const [modalPaymentTab, setModalPaymentTab] = useState<
-    "pago_movil" | "efectivo" | "zelle"
+    "pago_movil" | "efectivo" | "zelle" | "binance"
   >("pago_movil");
   const [copiedPagoMovil, setCopiedPagoMovil] = useState(false);
+  const [copiedBinance, setCopiedBinance] = useState(false);
   const [copiedZelleEmailId, setCopiedZelleEmailId] = useState<string | null>(null);
   const [zelleCustomMessage, setZelleCustomMessage] = useState("");
   const [zelleSentFeedback, setZelleSentFeedback] = useState<string | null>(null);
@@ -280,6 +283,15 @@ export function AthletePortal({
     setTimeout(() => setCopiedPagoMovil(false), 2500);
   }
 
+  async function handleCopyBinance() {
+    const payload = ["danimanza.96@gmail.com", "727231581"].join("\n");
+    await copyTextToClipboard(payload);
+    setPayMethod("binance");
+    setPayBank("Binance");
+    setCopiedBinance(true);
+    setTimeout(() => setCopiedBinance(false), 2500);
+  }
+
   function handleRequestZelleEmail() {
     setZelleSentFeedback(null);
     const newZelleReq: ZelleRequest = {
@@ -328,7 +340,17 @@ export function AthletePortal({
       return;
     }
 
-    let conceptLabel = `Mensualidad ${payMonth}`;
+    const selectedCharge = (state.specialCharges ?? []).find(
+      (c) => c.id === selectedChargeId
+    );
+    const maxInst: 1 | 2 | 3 =
+      payPlan === "abono"
+        ? paymentConcept === "actividad_especial" && selectedCharge?.maxInstallments
+          ? selectedCharge.maxInstallments
+          : 2
+        : 1;
+
+    let conceptLabel = `Mensualidad ${payMonth}${payPlan === "abono" ? " (Abono)" : " (Completo)"}`;
     if (paymentConcept === "inscripcion") {
       conceptLabel = `Inscripción (Aparte de mensualidad) · ${payMonth}`;
     } else if (paymentConcept === "solicitud_material") {
@@ -337,10 +359,11 @@ export function AthletePortal({
         ? `Material: ${targetReq.itemType} (${targetReq.detail})`
         : "Pago de Solicitud de Material";
     } else if (paymentConcept === "actividad_especial") {
-      const targetChg = (state.specialCharges ?? []).find(
-        (c) => c.id === selectedChargeId
-      );
-      conceptLabel = targetChg ? `Actividad: ${targetChg.title}` : "Actividad / Torneo";
+      conceptLabel = selectedCharge
+        ? `Actividad: ${selectedCharge.title}${
+            payPlan === "abono" ? ` (Cuota ${selectedInstallmentNumber}/${maxInst})` : " (Completo)"
+          }`
+        : "Actividad / Torneo";
     }
 
     const newPayment: AthletePayment = {
@@ -364,6 +387,9 @@ export function AthletePortal({
         paymentConcept === "solicitud_material" ? selectedRequestId : undefined,
       relatedChargeId:
         paymentConcept === "actividad_especial" ? selectedChargeId : undefined,
+      paymentPlan: payPlan,
+      installmentTotal: maxInst,
+      installmentNumber: payPlan === "abono" ? selectedInstallmentNumber : 1,
     };
 
     commitState({
@@ -1773,6 +1799,7 @@ export function AthletePortal({
                       {(state.specialCharges ?? []).map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.title} — ${c.amount.toFixed(2)}
+                          {c.allowInstallments ? ` (Hasta ${c.maxInstallments} pagos)` : ""}
                           {c.dueDate ? ` (Límite: ${c.dueDate})` : ""}
                         </option>
                       ))}
@@ -1780,6 +1807,135 @@ export function AthletePortal({
                   )}
                 </div>
               )}
+
+              {/* Modalidad de Pago: Completo vs Fraccionado / Abono */}
+              {(() => {
+                const payStatus = getAthletePaymentStatus(state, athlete);
+                const selectedCharge = (state.specialCharges ?? []).find(
+                  (c) => c.id === selectedChargeId
+                );
+                const canFractionMonthly =
+                  paymentConcept === "mensualidad" && (state.allowMonthlyAbono ?? true);
+                const canFractionEvent =
+                  paymentConcept === "actividad_especial" &&
+                  Boolean(selectedCharge?.allowInstallments);
+
+                if (!canFractionMonthly && !canFractionEvent) return null;
+
+                const maxInst =
+                  canFractionEvent && selectedCharge?.maxInstallments
+                    ? selectedCharge.maxInstallments
+                    : 2;
+
+                return (
+                  <div className="space-y-2.5 border-t border-white/10 pt-3">
+                    {canFractionMonthly && (
+                      <div className="rounded-xl border border-white/10 bg-[#0D1322] p-2.5 text-[11px]">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="text-slate-300">
+                            {t("Estado mensualidad actual:", "Current month status:")}
+                          </span>
+                          <span
+                            className={`font-extrabold ${
+                              payStatus.paidCurrentMonth
+                                ? "text-emerald-300"
+                                : payStatus.hasPartialAbono
+                                ? "text-amber-300"
+                                : "text-rose-300"
+                            }`}
+                          >
+                            {payStatus.paidCurrentMonth
+                              ? t("Aprobado Completo", "Fully Approved")
+                              : payStatus.hasPartialAbono
+                              ? t(
+                                  `Abonado $${payStatus.paidAmountCurrentMonth.toFixed(2)} / $${(state.monthlyFee || 30).toFixed(2)} (Resta $${payStatus.remainingCurrentMonth.toFixed(2)}) · Asistencia Habilitada`,
+                                  `Paid $${payStatus.paidAmountCurrentMonth.toFixed(2)} / $${(state.monthlyFee || 30).toFixed(2)} ($${payStatus.remainingCurrentMonth.toFixed(2)} left) · Attendance Enabled`
+                                )
+                              : t("Sin abonos aprobados este mes", "No approved installments this month")}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
+                    <label className="block text-[11px] font-semibold text-slate-200">
+                      {t("Modalidad de Pago *", "Payment Plan *")}
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPayPlan("completo");
+                          setSelectedInstallmentNumber(1);
+                          if (canFractionMonthly) {
+                            const fullOrRemaining = payStatus.hasPartialAbono
+                              ? payStatus.remainingCurrentMonth
+                              : state.monthlyFee || 30;
+                            setPayAmount(String(fullOrRemaining));
+                          } else if (selectedCharge) {
+                            setPayAmount(String(selectedCharge.amount));
+                          }
+                        }}
+                        className={`rounded-xl border py-2 px-3 text-xs font-bold transition cursor-pointer ${
+                          payPlan === "completo"
+                            ? "border-emerald-400 bg-emerald-500/20 text-emerald-200"
+                            : "border-white/15 bg-[#0D1322] text-slate-300 hover:text-white"
+                        }`}
+                      >
+                        {t("Pago Completo", "Full Payment")}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPayPlan("abono");
+                          setSelectedInstallmentNumber(1);
+                          if (canFractionMonthly) {
+                            const half = Math.max(
+                              1,
+                              Math.round(((state.monthlyFee || 30) / 2) * 100) / 100
+                            );
+                            setPayAmount(String(half));
+                          } else if (selectedCharge) {
+                            const cuota =
+                              Math.round((selectedCharge.amount / maxInst) * 100) / 100;
+                            setPayAmount(String(cuota));
+                          }
+                        }}
+                        className={`rounded-xl border py-2 px-3 text-xs font-bold transition cursor-pointer ${
+                          payPlan === "abono"
+                            ? "border-amber-400 bg-amber-500/20 text-amber-200"
+                            : "border-white/15 bg-[#0D1322] text-slate-300 hover:text-white"
+                        }`}
+                      >
+                        {canFractionEvent
+                          ? t(`Fraccionado (hasta ${maxInst} pagos)`, `Installments (up to ${maxInst})`)
+                          : t("Abono / Fraccionado", "Partial / Installment")}
+                      </button>
+                    </div>
+
+                    {payPlan === "abono" && canFractionEvent && (
+                      <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                        <span className="text-slate-300">
+                          {t("Número de pago:", "Installment #:")}
+                        </span>
+                        {Array.from({ length: maxInst }, (_, i) => i + 1).map((num) => (
+                          <button
+                            key={num}
+                            type="button"
+                            onClick={() => setSelectedInstallmentNumber(num)}
+                            className={`rounded-lg border px-2.5 py-1 font-bold cursor-pointer ${
+                              selectedInstallmentNumber === num
+                                ? "border-amber-400 bg-amber-400/20 text-amber-200"
+                                : "border-white/15 bg-[#0D1322] text-slate-300"
+                            }`}
+                          >
+                            {t(`Pago ${num}/${maxInst}`, `Part ${num}/${maxInst}`)}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
 
             <div>
@@ -1795,13 +1951,14 @@ export function AthletePortal({
                   {t("Ver datos / cámara / solicitar Zelle", "View details / camera / request Zelle")}
                 </button>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                 {(
                   [
                     { key: "pago_movil", label: "Pago Móvil" },
                     { key: "transferencia", label: t("Transferencia", "Bank Transfer") },
                     { key: "efectivo", label: t("Efectivo $", "Cash $") },
                     { key: "zelle", label: "Zelle $" },
+                    { key: "binance", label: "Binance" },
                   ] as const
                 ).map((m) => (
                   <button
@@ -1812,6 +1969,10 @@ export function AthletePortal({
                       if (m.key === "zelle") {
                         setPayBank("Zelle");
                         setModalPaymentTab("zelle");
+                        setShowPaymentMethodsModal(true);
+                      } else if (m.key === "binance") {
+                        setPayBank("Binance");
+                        setModalPaymentTab("binance");
                         setShowPaymentMethodsModal(true);
                       } else if (m.key === "pago_movil") {
                         setModalPaymentTab("pago_movil");
@@ -2334,7 +2495,7 @@ export function AthletePortal({
             </div>
 
             {/* Selector de Métodos en la ventana flotante */}
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               <button
                 type="button"
                 onClick={() => setModalPaymentTab("pago_movil")}
@@ -2372,6 +2533,19 @@ export function AthletePortal({
               >
                 <p className="text-xs sm:text-sm font-extrabold">ZELLE $</p>
                 <p className="text-[10px] text-slate-300 mt-0.5">{t("Consultar cuenta", "Request email")}</p>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setModalPaymentTab("binance")}
+                className={`rounded-2xl border p-3 text-center transition-all cursor-pointer ${
+                  modalPaymentTab === "binance"
+                    ? "border-yellow-400 bg-yellow-500/20 text-white shadow-lg shadow-yellow-500/15"
+                    : "border-white/10 bg-[#070B14] text-slate-300 hover:border-white/25"
+                }`}
+              >
+                <p className="text-xs sm:text-sm font-extrabold">BINANCE</p>
+                <p className="text-[10px] text-slate-300 mt-0.5">USDT · Pay ID</p>
               </button>
             </div>
 
@@ -2697,6 +2871,64 @@ export function AthletePortal({
                     className="rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-white hover:bg-white/10 cursor-pointer"
                   >
                     {t("Registrar pago Zelle en el formulario", "Submit Zelle payment in form")}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* 4. BINANCE */}
+            {modalPaymentTab === "binance" && (
+              <div className="rounded-2xl border border-yellow-400/35 bg-[#070B14]/90 p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-wider text-yellow-300">
+                      {t("Datos de Binance Pay", "Binance Pay Details")}
+                    </p>
+                    <h4 className="text-base font-extrabold text-white mt-0.5">
+                      Binance · USDT
+                    </h4>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleCopyBinance}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-yellow-400 px-4 py-2.5 text-xs font-extrabold text-slate-950 transition hover:bg-yellow-300 cursor-pointer"
+                  >
+                    {copiedBinance
+                      ? t("¡Datos copiados!", "Details copied!")
+                      : t("Copiar todos los datos", "Copy all details")}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="rounded-xl border border-white/10 bg-[#0D1322] p-3">
+                    <span className="block text-[10px] uppercase tracking-wider text-slate-400">
+                      Correo
+                    </span>
+                    <span className="font-mono text-sm font-extrabold text-white break-all">
+                      danimanza.96@gmail.com
+                    </span>
+                  </div>
+                  <div className="rounded-xl border border-white/10 bg-[#0D1322] p-3">
+                    <span className="block text-[10px] uppercase tracking-wider text-slate-400">
+                      ID
+                    </span>
+                    <span className="font-mono text-sm font-extrabold text-yellow-300">
+                      727231581
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPayMethod("binance");
+                      setPayBank("Binance");
+                      setShowPaymentMethodsModal(false);
+                    }}
+                    className="rounded-xl border border-white/15 bg-white/5 px-4 py-2 text-xs font-bold text-white hover:bg-white/10 cursor-pointer"
+                  >
+                    {t("Usar Binance en el formulario", "Use Binance in form")}
                   </button>
                 </div>
               </div>
