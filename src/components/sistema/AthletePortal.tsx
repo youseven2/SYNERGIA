@@ -147,7 +147,7 @@ export function AthletePortal({
     "pago_movil" | "efectivo" | "zelle" | "binance"
   >("pago_movil");
   const [copiedPagoMovil, setCopiedPagoMovil] = useState(false);
-  const [copiedBinance, setCopiedBinance] = useState(false);
+  const [copiedBinanceField, setCopiedBinanceField] = useState<"email" | "id" | null>(null);
   const [copiedZelleEmailId, setCopiedZelleEmailId] = useState<string | null>(null);
   const [zelleCustomMessage, setZelleCustomMessage] = useState("");
   const [zelleSentFeedback, setZelleSentFeedback] = useState<string | null>(null);
@@ -286,13 +286,13 @@ export function AthletePortal({
     setTimeout(() => setCopiedPagoMovil(false), 2500);
   }
 
-  async function handleCopyBinance() {
-    const payload = ["danimanza.96@gmail.com", "727231581"].join("\n");
+  async function handleCopyBinance(field: "email" | "id") {
+    const payload = field === "email" ? "danimanza.96@gmail.com" : "727231581";
     await copyTextToClipboard(payload);
     setPayMethod("binance");
     setPayBank("Binance");
-    setCopiedBinance(true);
-    setTimeout(() => setCopiedBinance(false), 2500);
+    setCopiedBinanceField(field);
+    setTimeout(() => setCopiedBinanceField(null), 2500);
   }
 
   function handleRequestZelleEmail() {
@@ -1694,10 +1694,7 @@ export function AthletePortal({
                     { key: "mensualidad", label: t("Mensualidad", "Monthly Fee") },
                     {
                       key: "inscripcion",
-                      label: t(
-                        `Inscripción ($${athleteEnrollmentFee.toFixed(2)})`,
-                        `Enrollment ($${athleteEnrollmentFee.toFixed(2)})`
-                      ),
+                      label: t("Inscripción", "Enrollment"),
                     },
                     { key: "solicitud_material", label: t("Solicitud Material", "Material Request") },
                     { key: "actividad_especial", label: t("Torneo / Actividad", "Tournament / Activity") },
@@ -1954,11 +1951,10 @@ export function AthletePortal({
                   {t("Ver datos / cámara / solicitar Zelle", "View details / camera / request Zelle")}
                 </button>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {(
                   [
                     { key: "pago_movil", label: "Pago Móvil" },
-                    { key: "transferencia", label: t("Transferencia", "Bank Transfer") },
                     { key: "efectivo", label: t("Efectivo $", "Cash $") },
                     { key: "zelle", label: "Zelle $" },
                     { key: "binance", label: "Binance" },
@@ -2882,42 +2878,53 @@ export function AthletePortal({
             {/* 4. BINANCE */}
             {modalPaymentTab === "binance" && (
               <div className="rounded-2xl border border-yellow-400/35 bg-[#070B14]/90 p-5 space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <p className="text-xs font-bold uppercase tracking-wider text-yellow-300">
-                      {t("Datos de Binance Pay", "Binance Pay Details")}
-                    </p>
-                    <h4 className="text-base font-extrabold text-white mt-0.5">
-                      Binance · USDT
-                    </h4>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={handleCopyBinance}
-                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-yellow-400 px-4 py-2.5 text-xs font-extrabold text-slate-950 transition hover:bg-yellow-300 cursor-pointer"
-                  >
-                    {copiedBinance
-                      ? t("¡Datos copiados!", "Details copied!")
-                      : t("Copiar todos los datos", "Copy all details")}
-                  </button>
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-wider text-yellow-300">
+                    {t("Datos de Binance Pay", "Binance Pay Details")}
+                  </p>
+                  <h4 className="text-base font-extrabold text-white mt-0.5">
+                    Binance · USDT
+                  </h4>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="rounded-xl border border-white/10 bg-[#0D1322] p-3">
-                    <span className="block text-[10px] uppercase tracking-wider text-slate-400">
-                      Correo
-                    </span>
-                    <span className="font-mono text-sm font-extrabold text-white break-all">
-                      danimanza.96@gmail.com
-                    </span>
+                  <div className="rounded-xl border border-white/10 bg-[#0D1322] p-3.5 flex flex-col justify-between gap-2.5">
+                    <div>
+                      <span className="block text-[10px] uppercase tracking-wider text-slate-400">
+                        Correo
+                      </span>
+                      <span className="font-mono text-sm font-extrabold text-white break-all">
+                        danimanza.96@gmail.com
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyBinance("email")}
+                      className="self-start rounded-lg bg-yellow-400 px-3 py-1.5 text-[11px] font-extrabold text-slate-950 transition hover:bg-yellow-300 cursor-pointer"
+                    >
+                      {copiedBinanceField === "email"
+                        ? t("¡Correo copiado!", "Email copied!")
+                        : t("Copiar correo", "Copy email")}
+                    </button>
                   </div>
-                  <div className="rounded-xl border border-white/10 bg-[#0D1322] p-3">
-                    <span className="block text-[10px] uppercase tracking-wider text-slate-400">
-                      ID
-                    </span>
-                    <span className="font-mono text-sm font-extrabold text-yellow-300">
-                      727231581
-                    </span>
+                  <div className="rounded-xl border border-white/10 bg-[#0D1322] p-3.5 flex flex-col justify-between gap-2.5">
+                    <div>
+                      <span className="block text-[10px] uppercase tracking-wider text-slate-400">
+                        ID
+                      </span>
+                      <span className="font-mono text-sm font-extrabold text-yellow-300">
+                        727231581
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyBinance("id")}
+                      className="self-start rounded-lg bg-yellow-400 px-3 py-1.5 text-[11px] font-extrabold text-slate-950 transition hover:bg-yellow-300 cursor-pointer"
+                    >
+                      {copiedBinanceField === "id"
+                        ? t("¡ID copiado!", "ID copied!")
+                        : t("Copiar ID", "Copy ID")}
+                    </button>
                   </div>
                 </div>
 
