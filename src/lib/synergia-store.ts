@@ -114,6 +114,7 @@ export interface SystemUser {
   role: string;
   fullName: string;
   accessLevel?: "admin" | "estandar";
+  mustChangePassword?: boolean;
 }
 
 export type PaymentMethod =
@@ -376,6 +377,22 @@ export const DEFAULT_SYSTEM_USERS: SystemUser[] = [
     role: "Administrador",
     fullName: "Administrador SYNERGIA",
     accessLevel: "admin",
+  },
+  {
+    username: "felix",
+    password: "123456",
+    role: "Administrador / Entrenador",
+    fullName: "Felix",
+    accessLevel: "admin",
+    mustChangePassword: true,
+  },
+  {
+    username: "daniela",
+    password: "123456",
+    role: "Administrador / Entrenador",
+    fullName: "Daniela",
+    accessLevel: "admin",
+    mustChangePassword: true,
   },
 ];
 

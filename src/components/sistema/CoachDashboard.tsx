@@ -261,6 +261,9 @@ export function CoachDashboard({
     Record<string, { cost: string; deliveryDate: string; response: string }>
   >({});
   const [zelleReplyDrafts, setZelleReplyDrafts] = useState<Record<string, string>>({});
+  const [coachNewPass, setCoachNewPass] = useState("");
+  const [coachConfirmPass, setCoachConfirmPass] = useState("");
+  const [coachPassError, setCoachPassError] = useState<string | null>(null);
 
   useEffect(() => {
     if (activeTab === "metricas" || activeTab === "menu") {
@@ -1572,6 +1575,126 @@ export function CoachDashboard({
       : deviceType === "tablet"
       ? t("Tablet", "Tablet")
       : t("Computadora", "Desktop");
+
+  function handleCoachFirstPasswordChange(e: FormEvent) {
+    e.preventDefault();
+    setCoachPassError(null);
+    const p1 = coachNewPass.trim();
+    const p2 = coachConfirmPass.trim();
+    if (p1.length < 6) {
+      setCoachPassError(
+        t(
+          "La nueva contraseña debe tener al menos 6 caracteres.",
+          "New password must be at least 6 characters."
+        )
+      );
+      return;
+    }
+    if (p1 === "123456") {
+      setCoachPassError(
+        t(
+          "Debes elegir una clave distinta a la provisional (123456).",
+          "You must choose a password different from the provisional one (123456)."
+        )
+      );
+      return;
+    }
+    if (p1 !== p2) {
+      setCoachPassError(
+        t("Las contraseñas no coinciden.", "Passwords do not match.")
+      );
+      return;
+    }
+
+    const updatedUsers = state.systemUsers.map((u) =>
+      u.username.toLowerCase() === (currentUser?.username ?? "").toLowerCase()
+        ? { ...u, password: p1, mustChangePassword: false }
+        : u
+    );
+
+    logAndCommit(
+      { ...state, systemUsers: updatedUsers },
+      "MODIFICACION",
+      "Acceso al Sistema",
+      `Cambio obligatorio de clave inicial completado por ${currentUser?.fullName ?? currentUser?.username}.`
+    );
+    setCoachNewPass("");
+    setCoachConfirmPass("");
+  }
+
+  if (currentUser?.mustChangePassword) {
+    return (
+      <div className="mx-auto max-w-md px-4 py-14">
+        <div className="rounded-3xl border border-amber-400/40 bg-[#0D1322] p-7 space-y-5 shadow-2xl">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <span className="inline-block rounded-full bg-amber-400/20 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-amber-300">
+                {t("Primer Ingreso · Administrador / Entrenador", "First Login · Admin / Coach")}
+              </span>
+              <h2 className="mt-3 text-xl font-extrabold text-white">
+                {t("Cambio Obligatorio de Clave", "Mandatory Password Change")}
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={onLogout}
+              className="rounded-xl border border-white/15 px-3 py-1.5 text-xs font-semibold text-slate-300 hover:bg-white/5 cursor-pointer"
+            >
+              {t("Salir", "Logout")}
+            </button>
+          </div>
+          <p className="text-xs leading-relaxed text-slate-300">
+            {t(
+              `Hola ${currentUser.fullName}, ingresaste con la clave provisional (123456). Por seguridad, debes crear tu propia contraseña personal antes de acceder al panel.`,
+              `Hi ${currentUser.fullName}, you signed in with the provisional password (123456). For security, create your personal password before accessing the dashboard.`
+            )}
+          </p>
+
+          <form onSubmit={handleCoachFirstPasswordChange} className="space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-200">
+                {t("Nueva contraseña *", "New password *")}
+              </label>
+              <input
+                type="password"
+                required
+                value={coachNewPass}
+                onChange={(e) => setCoachNewPass(e.target.value)}
+                placeholder={t("Mínimo 6 caracteres", "Minimum 6 characters")}
+                className="mt-1.5 w-full rounded-xl border border-white/15 bg-[#070B14] px-3.5 py-2.5 text-sm text-white focus:border-emerald-400 focus:outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-200">
+                {t("Confirmar nueva contraseña *", "Confirm new password *")}
+              </label>
+              <input
+                type="password"
+                required
+                value={coachConfirmPass}
+                onChange={(e) => setCoachConfirmPass(e.target.value)}
+                placeholder={t("Repite tu nueva contraseña", "Repeat your new password")}
+                className="mt-1.5 w-full rounded-xl border border-white/15 bg-[#070B14] px-3.5 py-2.5 text-sm text-white focus:border-emerald-400 focus:outline-none"
+              />
+            </div>
+
+            {coachPassError && (
+              <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">
+                {coachPassError}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              className="w-full rounded-xl bg-emerald-500 py-3 text-sm font-bold text-slate-950 hover:bg-emerald-400 cursor-pointer"
+            >
+              {t("Guardar Nueva Clave y Entrar", "Save New Password & Enter")}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

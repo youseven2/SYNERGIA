@@ -414,7 +414,12 @@ export default function SistemaPage() {
             state={state}
             onStateChange={setState}
             onLogout={() => handleLogout()}
-            currentUser={session.user}
+            currentUser={
+              state.systemUsers.find(
+                (u) =>
+                  u.username.toLowerCase() === session.user.username.toLowerCase()
+              ) ?? session.user
+            }
           />
         ) : session.type === "athlete" && activeAthlete ? (
           <AthletePortal
