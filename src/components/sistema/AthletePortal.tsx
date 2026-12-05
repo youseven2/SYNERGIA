@@ -18,6 +18,7 @@ import {
   syncSynergiaStateFromServer,
 } from "@/lib/synergia-store";
 import {
+  generateAthleteConstanciaPdf,
   generateAthleteProfilePdf,
   generatePaymentReceiptPdf,
 } from "@/lib/pdf-report";
@@ -972,7 +973,30 @@ export function AthletePortal({
       )}
 
       {athlete.profileCompleted && activeTab === "carnet" && (
-        <AthleteCarnet athlete={athlete} />
+        <div className="space-y-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl border border-[#4CE4D4]/30 bg-[#0D1322] p-5">
+            <div>
+              <h2 className="text-base font-extrabold text-white">
+                {t("Carnet Oficial y Constancia de Pertenencia", "Official ID Card & Membership Certificate")}
+              </h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                {t(
+                  "Descarga tu constancia formal que acredita tu pertenencia a la academia SYNERGIA ALL STARS, firmada por la Dirección General.",
+                  "Download your formal membership certificate for SYNERGIA ALL STARS, signed by the School Director."
+                )}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => generateAthleteConstanciaPdf(athlete)}
+              className="shrink-0 inline-flex items-center justify-center gap-2 rounded-xl bg-[#00B7A4] px-4 py-2.5 text-xs font-extrabold text-slate-950 hover:bg-[#4CE4D4] transition cursor-pointer"
+            >
+              📄 {t("Descargar Constancia (PDF)", "Download Certificate (PDF)")}
+            </button>
+          </div>
+
+          <AthleteCarnet athlete={athlete} />
+        </div>
       )}
 
       {athlete.profileCompleted && activeTab === "agenda" && (

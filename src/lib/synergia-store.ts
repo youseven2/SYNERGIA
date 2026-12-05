@@ -295,6 +295,20 @@ export interface AccountingDebitEntry {
   createdAt: string;
 }
 
+export interface CoachCarnetProfile {
+  id: string;
+  username: string;
+  fullName: string;
+  roleTitle: string;
+  documentId: string;
+  specialty: string;
+  bloodType: string;
+  phone: string;
+  photoDataUrl?: string;
+  coachCode: string;
+  createdAt: string;
+}
+
 export interface GroupFeeConfig {
   monthlyFee: number;
   enrollmentFee: number;
@@ -320,6 +334,7 @@ export interface SynergiaState {
   debitExpenses?: AccountingDebitEntry[];
   specialCharges?: SpecialCharge[];
   zelleRequests?: ZelleRequest[];
+  coachCarnets?: CoachCarnetProfile[];
   _updatedAt?: number;
 }
 
@@ -643,6 +658,9 @@ export function loadSynergiaState(): SynergiaState {
       zelleRequests: Array.isArray(parsed.zelleRequests)
         ? parsed.zelleRequests
         : [],
+      coachCarnets: Array.isArray(parsed.coachCarnets)
+        ? parsed.coachCarnets
+        : [],
     };
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
     return merged;
@@ -666,6 +684,7 @@ export function loadSynergiaState(): SynergiaState {
       debitExpenses: [],
       specialCharges: [],
       zelleRequests: [],
+      coachCarnets: [],
     };
   }
 }
@@ -947,6 +966,9 @@ export async function syncSynergiaStateFromServer(): Promise<SynergiaState> {
       zelleRequests: Array.isArray(serverState.zelleRequests)
         ? serverState.zelleRequests
         : local.zelleRequests ?? [],
+      coachCarnets: Array.isArray(serverState.coachCarnets)
+        ? serverState.coachCarnets
+        : local.coachCarnets ?? [],
     };
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
     return merged;

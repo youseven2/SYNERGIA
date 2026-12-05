@@ -10,6 +10,7 @@ import {
   AuditActionType,
   CHEER_CATEGORIES,
   CHEER_POSITIONS,
+  CoachCarnetProfile,
   DebitCategory,
   EvaluationActivity,
   EvaluationFormTemplate,
@@ -39,6 +40,7 @@ import {
   generatePaymentReceiptPdf,
 } from "@/lib/pdf-report";
 import { AthleteCarnet } from "@/components/AthleteCarnet";
+import { CoachCarnet } from "@/components/CoachCarnet";
 import { AttendanceControl } from "@/components/sistema/AttendanceControl";
 import {
   AnalyticsState,
@@ -62,7 +64,8 @@ type CoachTab =
   | "asistencia"
   | "metricas"
   | "usuarios"
-  | "auditoria";
+  | "auditoria"
+  | "carnet_entrenadores";
 
 interface CoachDashboardProps {
   state: SynergiaState;
@@ -267,6 +270,22 @@ export function CoachDashboard({
   const [coachConfirmPass, setCoachConfirmPass] = useState("");
   const [coachPassError, setCoachPassError] = useState<string | null>(null);
 
+  // Configuración de Carnet de Entrenadores
+  const [ccUsername, setCcUsername] = useState(currentUser?.username ?? "felix");
+  const [ccFullName, setCcFullName] = useState("");
+  const [ccRoleTitle, setCcRoleTitle] = useState("Entrenador");
+  const [ccDocId, setCcDocId] = useState("");
+  const [ccSpecialty, setCcSpecialty] = useState("Porrismo · Niveles 1–5");
+  const [ccBloodType, setCcBloodType] = useState("O+");
+  const [ccPhone, setCcPhone] = useState("");
+  const [ccPhotoDataUrl, setCcPhotoDataUrl] = useState("");
+  const [selectedCoachCarnetId, setSelectedCoachCarnetId] = useState<string | null>(
+    null
+  );
+
+  const isCoachOnly =
+    currentUser?.role === "Entrenador" && currentUser?.accessLevel !== "admin";
+
   useEffect(() => {
     if (activeTab === "metricas" || activeTab === "menu") {
       const raf = requestAnimationFrame(() => {
@@ -313,6 +332,54 @@ export function CoachDashboard({
       auditLogs: [],
     });
     setConfirmClearLogs(false);
+  }
+
+  function handleCoachCarnetPhotoUpload(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setCcPhotoDataUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function handleSaveCoachCarnet(e: FormEvent) {
+    e.preventDefault();
+    if (!ccFullName.trim()) return;
+    const existingList = state.coachCarnets ?? [];
+    const existing = existingList.find(
+      (c) => c.username.toLowerCase() === ccUsername.trim().toLowerCase()
+    );
+    const coachCode =
+      existing?.coachCode ??
+      `SYN-STAFF-${String(existingList.length + 1).padStart(3, "0")}`;
+    const nextCarnet: CoachCarnetProfile = {
+      id: existing?.id ?? createRecordId("ccarnet"),
+      username: ccUsername.trim().toLowerCase() || "entrenador",
+      fullName: ccFullName.trim().toUpperCase(),
+      roleTitle: ccRoleTitle.trim() || "Entrenador",
+      documentId: ccDocId.trim(),
+      specialty: ccSpecialty.trim() || "Porrismo",
+      bloodType: ccBloodType.trim() || "O+",
+      phone: ccPhone.trim(),
+      photoDataUrl: ccPhotoDataUrl || existing?.photoDataUrl,
+      coachCode,
+      createdAt: existing?.createdAt ?? new Date().toISOString(),
+    };
+    const updatedList = existing
+      ? existingList.map((c) => (c.id === existing.id ? nextCarnet : c))
+      : [nextCarnet, ...existingList];
+
+    logAndCommit(
+      { ...state, coachCarnets: updatedList },
+      existing ? "MODIFICACION" : "CREACION",
+      "Carnet de Entrenadores",
+      `Carnet de entrenador configurado para ${nextCarnet.fullName} (${nextCarnet.coachCode}).`
+    );
+    setSelectedCoachCarnetId(nextCarnet.id);
   }
 
   function handleReplyZelleRequest(requestId: string) {
@@ -1407,7 +1474,7 @@ export function CoachDashboard({
       password: newSysPassword.trim(),
       role: newSysRole,
       fullName: newSysFullName.trim(),
-      accessLevel: "admin",
+      accessLevel: newSysRole === "Administrador" ? "admin" : "estandar",
     };
 
     logAndCommit(
@@ -1819,6 +1886,7 @@ export function CoachDashboard({
 
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 auto-rows-[132px] sm:auto-rows-[148px]">
             {/* 1. INSCRIPCION (Wide Tile) */}
+            {!isCoachOnly && (
             <button
               type="button"
               onClick={() => setActiveTab("inscripcion")}
@@ -1842,6 +1910,7 @@ export function CoachDashboard({
                 </p>
               </div>
             </button>
+            )}
 
             {/* 2. FORMULARIOS */}
             <button
@@ -1892,6 +1961,7 @@ export function CoachDashboard({
             </button>
 
             {/* 4. CONTABILIDAD Y PAGOS (Wide Tile) */}
+            {!isCoachOnly && (
             <button
               type="button"
               onClick={() => setActiveTab("contabilidad")}
@@ -1921,6 +1991,7 @@ export function CoachDashboard({
                 </p>
               </div>
             </button>
+            )}
 
             {/* 5. PERFIL DEL ATLETA */}
             <button
@@ -1947,6 +2018,8 @@ export function CoachDashboard({
             </button>
 
             {/* 6. MOROSOS Y AVISOS */}
+            {!isCoachOnly && (
+            <>
             <button
               type="button"
               onClick={() => setActiveTab("morosos")}
@@ -2017,6 +2090,8 @@ export function CoachDashboard({
                 </p>
               </div>
             </button>
+            </>
+            )}
             {/* 9. CONTROL DE ASISTENCIA QR / CARNET (Wide Tile) */}
             <button
               type="button"
@@ -2043,6 +2118,7 @@ export function CoachDashboard({
             </button>
 
             {/* 10. ESTADÍSTICAS Y MÉTRICAS DE LA PÁGINA (Wide Tile) */}
+            {!isCoachOnly && (
             <button
               type="button"
               onClick={() => setActiveTab("metricas")}
@@ -2065,9 +2141,11 @@ export function CoachDashboard({
                 </p>
               </div>
             </button>
+            )}
           </div>
 
-          <div className="grid grid-cols-2 gap-3 sm:gap-4">
+          {!isCoachOnly && (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
             {/* 11. GESTIÓN DE USUARIOS ADMINISTRADORES Y ENTRENADORES */}
             <button
               type="button"
@@ -2115,7 +2193,32 @@ export function CoachDashboard({
                 {(state.auditLogs ?? []).length}
               </span>
             </button>
+
+            {/* 13. CARNET DE ENTRENADORES */}
+            <button
+              type="button"
+              onClick={() => setActiveTab("carnet_entrenadores")}
+              className="group flex items-center justify-between gap-2.5 overflow-hidden rounded-xl border border-purple-400/40 bg-gradient-to-r from-[#4A1C5C] via-[#1B1538] to-[#0B3B4C] px-3.5 py-2.5 sm:px-4 sm:py-3 text-left shadow-lg transition-all duration-200 hover:scale-[1.01] hover:border-purple-300 cursor-pointer"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <svg className="h-6 w-6 shrink-0 text-purple-200" fill="none" viewBox="0 0 24 24" strokeWidth={1.8} stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M15 9h3.75M15 12h3.75M15 15h3.75M4.5 19.5h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5zm6-10.125a1.875 1.875 0 11-3.75 0 1.875 1.875 0 013.75 0zm1.294 6.336a6.721 6.721 0 01-3.17.789 6.721 6.721 0 01-3.168-.789 3.376 3.376 0 016.338 0z" />
+                </svg>
+                <div className="min-w-0">
+                  <p className="truncate text-xs sm:text-sm font-extrabold text-white">
+                    {t("Carnet de Entrenadores", "Coach ID Cards")}
+                  </p>
+                  <p className="hidden sm:block truncate text-[11px] text-slate-200/80">
+                    {t("Configurar e imprimir carnets", "Configure & print ID cards")}
+                  </p>
+                </div>
+              </div>
+              <span className="shrink-0 rounded-lg bg-black/30 px-2 py-0.5 text-[11px] font-extrabold text-purple-200">
+                {(state.coachCarnets ?? []).length}
+              </span>
+            </button>
           </div>
+          )}
         </section>
       ) : (
         <div
@@ -2192,8 +2295,21 @@ export function CoachDashboard({
                 label: t("Auditoría / Logs", "Audit Logs"),
                 badge: (state.auditLogs ?? []).length,
               },
+              {
+                key: "carnet_entrenadores",
+                label: t("Carnet Entrenadores", "Coach ID Cards"),
+                badge: (state.coachCarnets ?? []).length,
+              },
             ] as const
-          ).map((tab) => (
+          )
+            .filter(
+              (tab) =>
+                !isCoachOnly ||
+                ["formularios", "evaluacion", "perfil", "asistencia"].includes(
+                  tab.key
+                )
+            )
+            .map((tab) => (
             <button
               key={tab.key}
               type="button"
@@ -2400,8 +2516,9 @@ export function CoachDashboard({
 
       {/* TAB 2: FORMULARIOS */}
       {activeTab === "formularios" && (
-        <div className="grid gap-8 lg:grid-cols-2">
+        <div className={isCoachOnly ? "grid gap-8" : "grid gap-8 lg:grid-cols-2"}>
           {/* Creador de formulario */}
+          {!isCoachOnly && (
           <form
             onSubmit={handleSaveFormTemplate}
             className="rounded-2xl border border-white/10 bg-[#0D1322] p-6 space-y-5"
@@ -2522,11 +2639,18 @@ export function CoachDashboard({
             </div>
           </form>
 
+          )}
+
           {/* Lista de formularios guardados / predeterminados */}
           <div className="space-y-4">
             <h2 className="text-xl font-bold text-white">
               Formularios Disponibles
             </h2>
+            {isCoachOnly && (
+              <div className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+                Modo solo lectura: como Entrenador puedes consultar los formularios creados, pero no crearlos ni modificarlos.
+              </div>
+            )}
             {state.forms.map((form) => (
               <div
                 key={form.id}
@@ -2547,21 +2671,25 @@ export function CoachDashboard({
                         Predeterminado
                       </span>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => handleStartEditForm(form)}
-                      className="rounded-lg border border-sky-400/40 bg-sky-500/15 px-2.5 py-1 text-[11px] font-bold text-sky-200 hover:bg-sky-500/25 cursor-pointer"
-                    >
-                      {t("Editar", "Edit")}
-                    </button>
-                    {state.forms.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteFormTemplate(form.id)}
-                        className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-2.5 py-1 text-[11px] font-bold text-rose-300 hover:bg-rose-500/20 cursor-pointer"
-                      >
-                        {t("Eliminar", "Delete")}
-                      </button>
+                    {!isCoachOnly && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleStartEditForm(form)}
+                          className="rounded-lg border border-sky-400/40 bg-sky-500/15 px-2.5 py-1 text-[11px] font-bold text-sky-200 hover:bg-sky-500/25 cursor-pointer"
+                        >
+                          {t("Editar", "Edit")}
+                        </button>
+                        {state.forms.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteFormTemplate(form.id)}
+                            className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-2.5 py-1 text-[11px] font-bold text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+                          >
+                            {t("Eliminar", "Delete")}
+                          </button>
+                        )}
+                      </>
                     )}
                   </div>
                 </div>
@@ -6159,6 +6287,245 @@ export function CoachDashboard({
           </form>
         </div>
       )}
+      {/* TAB: CARNET DE ENTRENADORES */}
+      {activeTab === "carnet_entrenadores" && !isCoachOnly && (() => {
+        const savedCarnets = state.coachCarnets ?? [];
+        const selectedCarnet =
+          savedCarnets.find((c) => c.id === selectedCoachCarnetId) ??
+          savedCarnets.find(
+            (c) => c.username.toLowerCase() === ccUsername.trim().toLowerCase()
+          ) ??
+          null;
+        const previewCoach: CoachCarnetProfile = {
+          id: selectedCarnet?.id ?? "preview-coach-carnet",
+          username: ccUsername.trim().toLowerCase() || "entrenador",
+          fullName: (ccFullName.trim() || selectedCarnet?.fullName || "NOMBRE DEL ENTRENADOR").toUpperCase(),
+          roleTitle: ccRoleTitle.trim() || selectedCarnet?.roleTitle || "Entrenador",
+          documentId: ccDocId.trim() || selectedCarnet?.documentId || "V-00.000.000",
+          specialty: ccSpecialty.trim() || selectedCarnet?.specialty || "Porrismo · Niveles 1–5",
+          bloodType: ccBloodType.trim() || selectedCarnet?.bloodType || "O+",
+          phone: ccPhone.trim() || selectedCarnet?.phone || "0412-0000000",
+          photoDataUrl: ccPhotoDataUrl || selectedCarnet?.photoDataUrl,
+          coachCode: selectedCarnet?.coachCode ?? `SYN-STAFF-${String(savedCarnets.length + 1).padStart(3, "0")}`,
+          createdAt: selectedCarnet?.createdAt ?? new Date().toISOString(),
+        };
+
+        const loadCarnetToForm = (carnet: CoachCarnetProfile) => {
+          setSelectedCoachCarnetId(carnet.id);
+          setCcUsername(carnet.username);
+          setCcFullName(carnet.fullName);
+          setCcRoleTitle(carnet.roleTitle);
+          setCcDocId(carnet.documentId);
+          setCcSpecialty(carnet.specialty);
+          setCcBloodType(carnet.bloodType);
+          setCcPhone(carnet.phone);
+          setCcPhotoDataUrl(carnet.photoDataUrl ?? "");
+        };
+
+        return (
+          <div className="grid gap-8 lg:grid-cols-2 items-start">
+            <div className="space-y-6">
+              <form
+                onSubmit={handleSaveCoachCarnet}
+                className="rounded-2xl border border-white/10 bg-[#0D1322] p-6 space-y-4"
+              >
+                <div>
+                  <h2 className="text-xl font-bold text-white">
+                    Configurar Carnet de Entrenadores
+                  </h2>
+                  <p className="text-xs text-slate-400 mt-1">
+                    Genera y personaliza la credencial oficial con código QR para el cuerpo técnico y directivo.
+                  </p>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                      Usuario del Sistema
+                    </label>
+                    <select
+                      value={ccUsername}
+                      onChange={(e) => {
+                        const uname = e.target.value;
+                        setCcUsername(uname);
+                        const existing = savedCarnets.find(
+                          (c) => c.username.toLowerCase() === uname.toLowerCase()
+                        );
+                        if (existing) {
+                          loadCarnetToForm(existing);
+                        } else {
+                          const sysUser = (state.systemUsers ?? []).find(
+                            (u) => u.username.toLowerCase() === uname.toLowerCase()
+                          );
+                          setSelectedCoachCarnetId(null);
+                          setCcFullName(sysUser?.fullName ?? "");
+                          setCcRoleTitle(sysUser?.role ?? "Entrenador");
+                          setCcPhotoDataUrl("");
+                        }
+                      }}
+                      className="w-full rounded-xl border border-white/15 bg-[#070B14] px-3 py-2.5 text-sm text-white focus:border-cyan-400 focus:outline-none"
+                    >
+                      {(state.systemUsers ?? []).map((u) => (
+                        <option key={u.username} value={u.username}>
+                          {u.fullName} (@{u.username})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                      Nombre Completo (en carnet)
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={ccFullName}
+                      onChange={(e) => setCcFullName(e.target.value)}
+                      placeholder="Ej. FELIX MENDOZA"
+                      className="w-full rounded-xl border border-white/15 bg-[#070B14] px-3 py-2.5 text-sm text-white focus:border-cyan-400 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                      Cargo / Rol
+                    </label>
+                    <input
+                      type="text"
+                      value={ccRoleTitle}
+                      onChange={(e) => setCcRoleTitle(e.target.value)}
+                      placeholder="Ej. Entrenador Principal"
+                      className="w-full rounded-xl border border-white/15 bg-[#070B14] px-3 py-2.5 text-sm text-white focus:border-cyan-400 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                      Cédula / Documento
+                    </label>
+                    <input
+                      type="text"
+                      value={ccDocId}
+                      onChange={(e) => setCcDocId(e.target.value)}
+                      placeholder="Ej. V-24.123.456"
+                      className="w-full rounded-xl border border-white/15 bg-[#070B14] px-3 py-2.5 text-sm text-white focus:border-cyan-400 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                      Especialidad / Área
+                    </label>
+                    <input
+                      type="text"
+                      value={ccSpecialty}
+                      onChange={(e) => setCcSpecialty(e.target.value)}
+                      placeholder="Porrismo · Niveles 1–5"
+                      className="w-full rounded-xl border border-white/15 bg-[#070B14] px-3 py-2.5 text-sm text-white focus:border-cyan-400 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                      Tipo de Sangre
+                    </label>
+                    <input
+                      type="text"
+                      value={ccBloodType}
+                      onChange={(e) => setCcBloodType(e.target.value)}
+                      placeholder="O+"
+                      className="w-full rounded-xl border border-white/15 bg-[#070B14] px-3 py-2.5 text-sm text-white focus:border-cyan-400 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                      Teléfono de Contacto
+                    </label>
+                    <input
+                      type="text"
+                      value={ccPhone}
+                      onChange={(e) => setCcPhone(e.target.value)}
+                      placeholder="0412-0000000"
+                      className="w-full rounded-xl border border-white/15 bg-[#070B14] px-3 py-2.5 text-sm text-white focus:border-cyan-400 focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                      Foto del Entrenador
+                    </label>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={handleCoachCarnetPhotoUpload}
+                      className="w-full rounded-xl border border-white/15 bg-[#070B14] px-3 py-2 text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-cyan-400/20 file:px-3 file:py-1 file:text-xs file:font-bold file:text-cyan-200 cursor-pointer"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end pt-2">
+                  <button
+                    type="submit"
+                    className="rounded-xl bg-cyan-400 px-5 py-2.5 text-xs font-extrabold text-slate-950 hover:bg-cyan-300 cursor-pointer"
+                  >
+                    Guardar Carnet de Entrenador
+                  </button>
+                </div>
+              </form>
+
+              <div className="rounded-2xl border border-white/10 bg-[#0D1322] p-5 space-y-3">
+                <h3 className="text-sm font-bold text-white uppercase tracking-wider">
+                  Carnets Configurados ({savedCarnets.length})
+                </h3>
+                {savedCarnets.length === 0 ? (
+                  <p className="text-xs text-slate-400">
+                    Aún no hay carnets de entrenadores guardados. Completa el formulario y guarda el primero.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {savedCarnets.map((c) => (
+                      <div
+                        key={c.id}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#070B14] px-4 py-3"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-white truncate">
+                            {c.fullName}
+                          </p>
+                          <p className="text-xs text-slate-400 truncate">
+                            {c.roleTitle} · @{c.username} · {c.coachCode}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => loadCarnetToForm(c)}
+                          className="shrink-0 rounded-lg border border-cyan-400/40 bg-cyan-500/15 px-3 py-1.5 text-xs font-bold text-cyan-200 hover:bg-cyan-500/25 cursor-pointer"
+                        >
+                          Ver / Editar
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-white/10 bg-[#0D1322] p-6 space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-lg font-bold text-white">
+                  Vista Previa del Carnet
+                </h3>
+                <span className="rounded-full border border-cyan-400/30 bg-cyan-500/15 px-3 py-1 text-[11px] font-bold text-cyan-200">
+                  {previewCoach.coachCode}
+                </span>
+              </div>
+              <CoachCarnet coach={previewCoach} />
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

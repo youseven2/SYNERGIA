@@ -1248,3 +1248,110 @@ export function generatePaymentReceiptPdf(
 
   doc.save(fileName);
 }
+
+export function generateAthleteConstanciaPdf(athlete: AthleteProfile): void {
+  const doc = new jsPDF();
+  drawSynergiaLetterhead(doc, "Constancia Oficial de Pertenencia");
+
+  doc.setTextColor(15, 23, 42);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(15);
+  doc.text("CONSTANCIA DE PERTENENCIA", 105, 58, { align: "center" });
+  doc.setDrawColor(0, 183, 164);
+  doc.setLineWidth(0.7);
+  doc.line(58, 61, 152, 61);
+
+  const monthsEs = [
+    "enero",
+    "febrero",
+    "marzo",
+    "abril",
+    "mayo",
+    "junio",
+    "julio",
+    "agosto",
+    "septiembre",
+    "octubre",
+    "noviembre",
+    "diciembre",
+  ];
+  const now = new Date();
+  const day = now.getDate();
+  const monthName = monthsEs[now.getMonth()];
+  const year = now.getFullYear();
+
+  const fullName = (athlete.fullName || "").trim().toUpperCase();
+  const docId = (athlete.documentId || "N/A").trim();
+  const joinDate =
+    athlete.clubJoinDate ||
+    (athlete.formalizedAt ? athlete.formalizedAt.slice(0, 10) : `${year}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`);
+
+  const body1 =
+    `Quien suscribe, la Dirección General de la Academia Deportiva SYNERGIA ALL STARS, ` +
+    `hace constar por medio de la presente que el(la) atleta ${fullName}, ` +
+    `titular del documento de identidad N° ${docId}, registrado(a) bajo el código oficial ` +
+    `${athlete.athleteId}, pertenece activamente a nuestra academia deportiva de porrismo, ` +
+    `desempeñándose en la categoría / grupo ${athlete.category} (posición: ${athlete.position}), ` +
+    `desde el ${joinDate}.`;
+
+  const body2 =
+    `Durante su permanencia en nuestra institución, el(la) atleta ha cumplido con las normas ` +
+    `disciplinarias, técnicas y deportivas establecidas por el cuerpo de entrenadores y la directiva ` +
+    `de SYNERGIA ALL STARS.`;
+
+  const body3 =
+    `Constancia que se expide a solicitud de la parte interesada en la ciudad de Caracas, ` +
+    `Venezuela, a los ${day} días del mes de ${monthName} del año ${year}.`;
+
+  let y = 78;
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(11);
+  doc.setTextColor(30, 41, 59);
+
+  const lines1 = doc.splitTextToSize(body1, 168);
+  doc.text(lines1, 21, y, { align: "left", lineHeightFactor: 1.5 });
+  y += lines1.length * 7 + 8;
+
+  const lines2 = doc.splitTextToSize(body2, 168);
+  doc.text(lines2, 21, y, { align: "left", lineHeightFactor: 1.5 });
+  y += lines2.length * 7 + 8;
+
+  const lines3 = doc.splitTextToSize(body3, 168);
+  doc.text(lines3, 21, y, { align: "left", lineHeightFactor: 1.5 });
+  y += lines3.length * 7 + 16;
+
+  // Cuadro resumen de datos oficiales
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(203, 213, 225);
+  doc.setLineWidth(0.35);
+  doc.roundedRect(21, y, 168, 26, 2.5, 2.5, "FD");
+  doc.setFillColor(126, 61, 151);
+  doc.rect(21, y, 2.5, 26, "F");
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(9);
+  doc.setTextColor(15, 23, 42);
+  doc.text(`ATLETA: ${fullName}`, 28, y + 7.5);
+  doc.setFont("helvetica", "normal");
+  doc.text(`ID OFICIAL: ${athlete.athleteId}   ·   C.I / DOC: ${docId}`, 28, y + 14.5);
+  doc.text(`GRUPO: ${athlete.category}   ·   POSICIÓN: ${athlete.position}`, 28, y + 21.5);
+
+  // Firma de la Directora / Director de la Escuela
+  const sigY = 232;
+  doc.setDrawColor(15, 23, 42);
+  doc.setLineWidth(0.5);
+  doc.line(62, sigY, 148, sigY);
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text("Directora / Director de la Escuela", 105, sigY + 6.5, { align: "center" });
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(9);
+  doc.setTextColor(71, 85, 105);
+  doc.text("Dirección General · SYNERGIA ALL STARS", 105, sigY + 12, { align: "center" });
+  doc.text("Club Deportivo Exclusivo de Porrismo", 105, sigY + 17, { align: "center" });
+
+  drawSynergiaFooter(doc);
+  doc.save(`Constancia_SYNERGIA_${athlete.athleteId}.pdf`);
+}
