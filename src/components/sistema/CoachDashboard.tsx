@@ -1452,7 +1452,9 @@ export function CoachDashboard({
   }
 
   function handleDeleteSystemUser(targetUsername: string) {
-    if (targetUsername.toLowerCase() === "admin") return;
+    if (["admin", "felix", "daniela"].includes(targetUsername.toLowerCase())) {
+      return;
+    }
     logAndCommit(
       {
         ...state,
@@ -4907,7 +4909,7 @@ export function CoachDashboard({
                     </p>
                   </div>
 
-                  {u.username.toLowerCase() !== "admin" && (
+                  {!["admin", "felix", "daniela"].includes(u.username.toLowerCase()) && (
                     <button
                       type="button"
                       onClick={() => handleDeleteSystemUser(u.username)}
