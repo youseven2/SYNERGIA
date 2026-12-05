@@ -279,6 +279,11 @@ export function CoachDashboard({
   const newApplicantsCount = state.applications.filter(
     (a) => a.status === "nuevo"
   ).length;
+  const pendingApplications = state.applications.filter(
+    (app) =>
+      app.status !== "formalizado" &&
+      !state.athletes.some((ath) => ath.applicationId === app.id)
+  );
 
   function commitState(next: SynergiaState) {
     saveSynergiaState(next);
@@ -1824,7 +1829,7 @@ export function CoachDashboard({
                   <path strokeLinecap="round" strokeLinejoin="round" d="M18 7.5v3m0 0v3m0-3h3m-3 0h-3m-2.25-4.125a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zM3 19.235v-.11a6.375 6.375 0 0112.75 0v.109A12.318 12.318 0 019.374 21c-2.331 0-4.512-.645-6.374-1.766z" />
                 </svg>
                 <span className="rounded-lg bg-black/25 px-2.5 py-1 text-xs font-extrabold text-white">
-                  {state.applications.length} {t("total", "total")}
+                  {pendingApplications.length} {t("total", "total")}
                   {newApplicantsCount > 0 ? ` · ${newApplicantsCount} ${t("nuevo(s)", "new")}` : ""}
                 </span>
               </div>
@@ -2274,15 +2279,16 @@ export function CoachDashboard({
             </div>
           )}
 
-          {state.applications.length === 0 ? (
+          {pendingApplications.length === 0 ? (
             <div className="rounded-2xl border border-white/10 bg-[#0D1322] p-10 text-center text-slate-400">
-              No hay solicitudes de inscripción registradas todavía. Cuando un
+              No hay solicitudes de inscripción pendientes. Cuando un
               aspirante llene el formulario en <strong>INSCRIBETE</strong>,
-              aparecerá aquí con un aviso.
+              aparecerá aquí con un aviso; una vez formalizado, pasará a{" "}
+              <strong>Perfil del Atleta</strong>.
             </div>
           ) : (
             <div className="grid gap-4">
-              {state.applications.map((app) => (
+              {pendingApplications.map((app) => (
                 <div
                   key={app.id}
                   className="rounded-2xl border border-white/10 bg-[#0D1322] p-5 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between"
