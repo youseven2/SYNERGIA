@@ -1291,7 +1291,7 @@ export function generateAthleteConstanciaPdf(athlete: AthleteProfile): void {
     `hace constar por medio de la presente que el(la) atleta ${fullName}, ` +
     `titular del documento de identidad N° ${docId}, registrado(a) bajo el código oficial ` +
     `${athlete.athleteId}, pertenece activamente a nuestra academia deportiva de porrismo, ` +
-    `desempeñándose en la categoría / grupo ${athlete.category} (posición: ${athlete.position}), ` +
+    `desempeñándose en la categoría / grupo ${athlete.category}, ` +
     `desde el ${joinDate}.`;
 
   const body2 =
@@ -1309,15 +1309,15 @@ export function generateAthleteConstanciaPdf(athlete: AthleteProfile): void {
   doc.setTextColor(30, 41, 59);
 
   const lines1 = doc.splitTextToSize(body1, 168);
-  doc.text(lines1, 21, y, { align: "left", lineHeightFactor: 1.5 });
+  doc.text(body1, 21, y, { align: "justify", maxWidth: 168, lineHeightFactor: 1.5 });
   y += lines1.length * 7 + 8;
 
   const lines2 = doc.splitTextToSize(body2, 168);
-  doc.text(lines2, 21, y, { align: "left", lineHeightFactor: 1.5 });
+  doc.text(body2, 21, y, { align: "justify", maxWidth: 168, lineHeightFactor: 1.5 });
   y += lines2.length * 7 + 8;
 
   const lines3 = doc.splitTextToSize(body3, 168);
-  doc.text(lines3, 21, y, { align: "left", lineHeightFactor: 1.5 });
+  doc.text(body3, 21, y, { align: "justify", maxWidth: 168, lineHeightFactor: 1.5 });
   y += lines3.length * 7 + 16;
 
   // Cuadro resumen de datos oficiales
@@ -1334,7 +1334,7 @@ export function generateAthleteConstanciaPdf(athlete: AthleteProfile): void {
   doc.text(`ATLETA: ${fullName}`, 28, y + 7.5);
   doc.setFont("helvetica", "normal");
   doc.text(`ID OFICIAL: ${athlete.athleteId}   ·   C.I / DOC: ${docId}`, 28, y + 14.5);
-  doc.text(`GRUPO: ${athlete.category}   ·   POSICIÓN: ${athlete.position}`, 28, y + 21.5);
+  doc.text(`GRUPO: ${athlete.category}   ·   INGRESO: ${joinDate}`, 28, y + 21.5);
 
   // Firma de la Directora / Director de la Escuela
   const sigY = 232;
