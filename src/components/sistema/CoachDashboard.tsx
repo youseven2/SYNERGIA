@@ -25,6 +25,7 @@ import {
   generateAthleteUsername,
   getAthletePaymentStatus,
   getCurrentMonthKey,
+  getGroupFees,
   saveSynergiaState,
   syncScheduledPaymentReminders,
   syncSynergiaStateFromServer,
@@ -179,6 +180,10 @@ export function CoachDashboard({
   const [enrollmentFeeInput, setEnrollmentFeeInput] = useState(
     String(state.enrollmentFee ?? 30)
   );
+  const [groupFeesModalOpen, setGroupFeesModalOpen] = useState(false);
+  const [groupFeeDrafts, setGroupFeeDrafts] = useState<
+    Record<string, { monthlyFee: string; enrollmentFee: string }>
+  >({});
   const [notifyFeedback, setNotifyFeedback] = useState<string | null>(null);
 
   // Eventos state (solo entrenadores)
@@ -899,7 +904,10 @@ export function CoachDashboard({
   const approvedForMonth = state.payments.filter(
     (p) => p.monthKey === accountingMonth && p.status === "aprobado"
   );
-  const totalExpectedMonth = state.athletes.length * (state.monthlyFee || 30);
+  const totalExpectedMonth = state.athletes.reduce(
+    (sum, ath) => sum + getGroupFees(state, ath.category).monthlyFee,
+    0
+  );
   const totalApprovedMonth = approvedForMonth.reduce(
     (sum, p) => sum + p.amount,
     0
@@ -1115,7 +1123,7 @@ export function CoachDashboard({
     const paidThisMonth = approvedForMonth
       .filter((p) => p.athleteId === ath.athleteId)
       .reduce((s, p) => s + p.amount, 0);
-    return paidThisMonth < (state.monthlyFee || 30);
+    return paidThisMonth < getGroupFees(state, ath.category).monthlyFee;
   });
 
   function handleReviewPayment(
@@ -1171,6 +1179,41 @@ export function CoachDashboard({
       "Contabilidad",
       `Sistema de abonos mensuales ${nextAllow ? "habilitado" : "deshabilitado"}.`
     );
+  }
+
+  function openGroupFeesModal() {
+    const drafts: Record<string, { monthlyFee: string; enrollmentFee: string }> = {};
+    for (const cat of CHEER_CATEGORIES) {
+      const fees = getGroupFees(state, cat);
+      drafts[cat] = {
+        monthlyFee: String(fees.monthlyFee),
+        enrollmentFee: String(fees.enrollmentFee),
+      };
+    }
+    setGroupFeeDrafts(drafts);
+    setGroupFeesModalOpen(true);
+  }
+
+  function handleSaveGroupFees(e: FormEvent) {
+    e.preventDefault();
+    const nextGroupFees: Record<string, { monthlyFee: number; enrollmentFee: number }> = {
+      ...(state.groupFees ?? {}),
+    };
+    for (const cat of CHEER_CATEGORIES) {
+      const draft = groupFeeDrafts[cat];
+      if (!draft) continue;
+      nextGroupFees[cat] = {
+        monthlyFee: Math.max(1, Number(draft.monthlyFee) || state.monthlyFee || 30),
+        enrollmentFee: Math.max(1, Number(draft.enrollmentFee) || state.enrollmentFee || 30),
+      };
+    }
+    logAndCommit(
+      { ...state, groupFees: nextGroupFees },
+      "MODIFICACION",
+      "Contabilidad",
+      "Tarifas de mensualidad e inscripción por grupo actualizadas."
+    );
+    setGroupFeesModalOpen(false);
   }
 
   function handleSendPaymentNotification(athleteId: string, fullName: string) {
@@ -3383,6 +3426,14 @@ export function CoachDashboard({
               >
                 📄 {t("Reporte Libro PDF (Conciliación)", "Ledger PDF Report (Reconciliation)")}
               </button>
+              <button
+                type="button"
+                onClick={openGroupFeesModal}
+                className="rounded-xl border border-cyan-400/45 bg-cyan-500/15 px-3.5 py-2 text-xs font-extrabold text-cyan-200 hover:bg-cyan-500/25 cursor-pointer"
+              >
+                💰 {t("Tarifas por Grupo ($)", "Group Fees ($)")}
+              </button>
+
               <button
                 type="button"
                 onClick={() => setActiveChargesModalOpen(true)}
@@ -6028,6 +6079,121 @@ export function CoachDashboard({
           </div>
         );
       })()}
+
+      {/* MODAL: Tarifas de Mensualidad e Inscripción por Grupo */}
+      {groupFeesModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+          onClick={() => setGroupFeesModalOpen(false)}
+        >
+          <form
+            onSubmit={handleSaveGroupFees}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-2xl max-h-[88vh] overflow-y-auto rounded-3xl border border-cyan-400/40 bg-[#0D1322] p-6 space-y-5 shadow-2xl"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-4">
+              <div>
+                <span className="inline-block rounded-full bg-cyan-500/20 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-cyan-300">
+                  {t("Configuración por Categoría", "Category Pricing")}
+                </span>
+                <h3 className="mt-1 text-lg font-extrabold text-white">
+                  {t("Mensualidades e Inscripciones por Grupo", "Monthly & Enrollment Fees by Group")}
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  {t(
+                    "Cada atleta pagará automáticamente la mensualidad e inscripción correspondiente al grupo al que pertenece.",
+                    "Each athlete will automatically be charged the monthly and enrollment fees for their assigned group."
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setGroupFeesModalOpen(false)}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white/10 text-xs text-white hover:bg-white/20 cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              {CHEER_CATEGORIES.map((cat) => {
+                const draft = groupFeeDrafts[cat] ?? {
+                  monthlyFee: String(state.monthlyFee || 30),
+                  enrollmentFee: String(state.enrollmentFee ?? 30),
+                };
+                return (
+                  <div
+                    key={cat}
+                    className="grid grid-cols-1 sm:grid-cols-12 items-center gap-3 rounded-2xl border border-white/10 bg-[#070B14]/85 p-3.5"
+                  >
+                    <div className="sm:col-span-6">
+                      <p className="text-xs font-extrabold text-white">{cat}</p>
+                      <p className="text-[10px] text-slate-400">
+                        {state.athletes.filter((a) => a.category === cat).length}{" "}
+                        {t("atleta(s)", "athlete(s)")}
+                      </p>
+                    </div>
+                    <div className="sm:col-span-3">
+                      <label className="block text-[10px] font-semibold text-emerald-300 mb-1">
+                        {t("Mensualidad ($)", "Monthly ($)")}
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        step="0.01"
+                        required
+                        value={draft.monthlyFee}
+                        onChange={(e) =>
+                          setGroupFeeDrafts((prev) => ({
+                            ...prev,
+                            [cat]: { ...draft, monthlyFee: e.target.value },
+                          }))
+                        }
+                        className="w-full rounded-xl border border-white/15 bg-[#0D1322] px-3 py-2 text-xs text-white focus:border-emerald-400 focus:outline-none"
+                      />
+                    </div>
+                    <div className="sm:col-span-3">
+                      <label className="block text-[10px] font-semibold text-amber-300 mb-1">
+                        {t("Inscripción ($)", "Enrollment ($)")}
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        step="0.01"
+                        required
+                        value={draft.enrollmentFee}
+                        onChange={(e) =>
+                          setGroupFeeDrafts((prev) => ({
+                            ...prev,
+                            [cat]: { ...draft, enrollmentFee: e.target.value },
+                          }))
+                        }
+                        className="w-full rounded-xl border border-amber-400/30 bg-[#0D1322] px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-white/10">
+              <button
+                type="button"
+                onClick={() => setGroupFeesModalOpen(false)}
+                className="rounded-xl border border-white/15 px-4 py-2 text-xs font-semibold text-slate-300 hover:bg-white/5 cursor-pointer"
+              >
+                {t("Cancelar", "Cancel")}
+              </button>
+              <button
+                type="submit"
+                className="rounded-xl bg-cyan-400 px-5 py-2 text-xs font-extrabold text-slate-950 hover:bg-cyan-300 cursor-pointer"
+              >
+                {t("Guardar Tarifas por Grupo", "Save Group Fees")}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

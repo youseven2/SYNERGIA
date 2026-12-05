@@ -295,6 +295,11 @@ export interface AccountingDebitEntry {
   createdAt: string;
 }
 
+export interface GroupFeeConfig {
+  monthlyFee: number;
+  enrollmentFee: number;
+}
+
 export interface SynergiaState {
   applications: RegistrationApplication[];
   forms: EvaluationFormTemplate[];
@@ -302,6 +307,7 @@ export interface SynergiaState {
   systemUsers: SystemUser[];
   monthlyFee: number;
   enrollmentFee?: number;
+  groupFees?: Record<string, GroupFeeConfig>;
   allowMonthlyAbono?: boolean;
   payments: AthletePayment[];
   paymentNotifications: PaymentNotification[];
@@ -602,6 +608,10 @@ export function loadSynergiaState(): SynergiaState {
         typeof parsed.enrollmentFee === "number" && parsed.enrollmentFee > 0
           ? parsed.enrollmentFee
           : 30,
+      groupFees:
+        parsed.groupFees && typeof parsed.groupFees === "object"
+          ? parsed.groupFees
+          : {},
       allowMonthlyAbono:
         typeof parsed.allowMonthlyAbono === "boolean"
           ? parsed.allowMonthlyAbono
@@ -681,6 +691,25 @@ export interface AthletePaymentStatusInfo {
   isSuspended: boolean;
 }
 
+export function getGroupFees(
+  state: SynergiaState,
+  category: string
+): GroupFeeConfig {
+  const defaultMonthly = state.monthlyFee || 30;
+  const defaultEnrollment = state.enrollmentFee ?? 30;
+  const custom = state.groupFees?.[category];
+  return {
+    monthlyFee:
+      custom && typeof custom.monthlyFee === "number" && custom.monthlyFee > 0
+        ? custom.monthlyFee
+        : defaultMonthly,
+    enrollmentFee:
+      custom && typeof custom.enrollmentFee === "number" && custom.enrollmentFee > 0
+        ? custom.enrollmentFee
+        : defaultEnrollment,
+  };
+}
+
 export function getAthletePaymentStatus(
   state: SynergiaState,
   athlete: AthleteProfile,
@@ -690,7 +719,7 @@ export function getAthletePaymentStatus(
   const m = String(referenceDate.getMonth() + 1).padStart(2, "0");
   const currentMonth = `${y}-${m}`;
   const previousMonth = getPreviousMonthKey(currentMonth);
-  const fee = state.monthlyFee || 30;
+  const fee = getGroupFees(state, athlete.category).monthlyFee;
 
   const approvedFor = (mk: string) =>
     state.payments
@@ -849,6 +878,10 @@ export async function syncSynergiaStateFromServer(): Promise<SynergiaState> {
         typeof serverState.enrollmentFee === "number" && serverState.enrollmentFee > 0
           ? serverState.enrollmentFee
           : local.enrollmentFee ?? 30,
+      groupFees:
+        serverState.groupFees && typeof serverState.groupFees === "object"
+          ? serverState.groupFees
+          : local.groupFees ?? {},
       allowMonthlyAbono:
         typeof serverState.allowMonthlyAbono === "boolean"
           ? serverState.allowMonthlyAbono

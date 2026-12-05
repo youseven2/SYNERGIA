@@ -13,6 +13,7 @@ import {
   createRecordId,
   getAthletePaymentStatus,
   getCurrentMonthKey,
+  getGroupFees,
   saveSynergiaState,
   syncSynergiaStateFromServer,
 } from "@/lib/synergia-store";
@@ -119,6 +120,8 @@ export function AthletePortal({
 
   // Módulo de Pagos state
   const currentMonth = getCurrentMonthKey();
+  const { monthlyFee: athleteMonthlyFee, enrollmentFee: athleteEnrollmentFee } =
+    getGroupFees(state, athlete.category);
   const [paymentConcept, setPaymentConcept] = useState<
     "mensualidad" | "inscripcion" | "solicitud_material" | "actividad_especial"
   >("mensualidad");
@@ -127,7 +130,7 @@ export function AthletePortal({
   const [selectedChargeId, setSelectedChargeId] = useState("");
   const [payMethod, setPayMethod] = useState<PaymentMethod>("pago_movil");
   const [payMonth, setPayMonth] = useState(currentMonth);
-  const [payAmount, setPayAmount] = useState(String(state.monthlyFee || 30));
+  const [payAmount, setPayAmount] = useState(String(athleteMonthlyFee));
   const [payBank, setPayBank] = useState("");
   const [payReference, setPayReference] = useState("");
   const [payDocId, setPayDocId] = useState(athlete.documentId || "");
@@ -372,7 +375,7 @@ export function AthletePortal({
       athleteName: athlete.fullName,
       monthKey: payMonth,
       method: payMethod,
-      amount: Math.max(1, Number(payAmount) || state.monthlyFee || 30),
+      amount: Math.max(1, Number(payAmount) || athleteMonthlyFee),
       bank: payMethod !== "efectivo" ? payBank.trim() : undefined,
       reference: payMethod !== "efectivo" ? payReference.trim() : undefined,
       documentId: payMethod !== "efectivo" ? payDocId.trim() : undefined,
@@ -822,8 +825,8 @@ export function AthletePortal({
                         "Enrollment payment pending verification"
                       )
                     : t(
-                        `Debes cancelar tu Inscripción ($${(state.enrollmentFee ?? 30).toFixed(2)}) — Aparte de la mensualidad`,
-                        `Enrollment Fee Due ($${(state.enrollmentFee ?? 30).toFixed(2)}) — Separate from monthly fee`
+                        `Debes cancelar tu Inscripción ($${athleteEnrollmentFee.toFixed(2)}) — Aparte de la mensualidad`,
+                        `Enrollment Fee Due ($${athleteEnrollmentFee.toFixed(2)}) — Separate from monthly fee`
                       )}
                 </p>
                 <p className="mt-0.5 text-amber-100/90">
@@ -844,7 +847,7 @@ export function AthletePortal({
                   onClick={() => {
                     setActiveTab("pagos");
                     setPaymentConcept("inscripcion");
-                    setPayAmount(String(state.enrollmentFee ?? 30));
+                    setPayAmount(String(athleteEnrollmentFee));
                     setShowPaymentMethodsModal(true);
                   }}
                   className="shrink-0 rounded-xl bg-amber-400 px-4 py-2 text-xs font-extrabold text-slate-950 hover:bg-amber-300 cursor-pointer"
@@ -1692,8 +1695,8 @@ export function AthletePortal({
                     {
                       key: "inscripcion",
                       label: t(
-                        `Inscripción ($${(state.enrollmentFee ?? 30).toFixed(2)})`,
-                        `Enrollment ($${(state.enrollmentFee ?? 30).toFixed(2)})`
+                        `Inscripción ($${athleteEnrollmentFee.toFixed(2)})`,
+                        `Enrollment ($${athleteEnrollmentFee.toFixed(2)})`
                       ),
                     },
                     { key: "solicitud_material", label: t("Solicitud Material", "Material Request") },
@@ -1706,9 +1709,9 @@ export function AthletePortal({
                     onClick={() => {
                       setPaymentConcept(c.key);
                       if (c.key === "mensualidad") {
-                        setPayAmount(String(state.monthlyFee || 30));
+                        setPayAmount(String(athleteMonthlyFee));
                       } else if (c.key === "inscripcion") {
-                        setPayAmount(String(state.enrollmentFee ?? 30));
+                        setPayAmount(String(athleteEnrollmentFee));
                       } else if (c.key === "solicitud_material") {
                         const firstReq = myRequests.find((r) => r.estimatedCost !== undefined) ?? myRequests[0];
                         if (firstReq) {
@@ -1848,8 +1851,8 @@ export function AthletePortal({
                               ? t("Aprobado Completo", "Fully Approved")
                               : payStatus.hasPartialAbono
                               ? t(
-                                  `Abonado $${payStatus.paidAmountCurrentMonth.toFixed(2)} / $${(state.monthlyFee || 30).toFixed(2)} (Resta $${payStatus.remainingCurrentMonth.toFixed(2)}) · Asistencia Habilitada`,
-                                  `Paid $${payStatus.paidAmountCurrentMonth.toFixed(2)} / $${(state.monthlyFee || 30).toFixed(2)} ($${payStatus.remainingCurrentMonth.toFixed(2)} left) · Attendance Enabled`
+                                  `Abonado $${payStatus.paidAmountCurrentMonth.toFixed(2)} / $${athleteMonthlyFee.toFixed(2)} (Resta $${payStatus.remainingCurrentMonth.toFixed(2)}) · Asistencia Habilitada`,
+                                  `Paid $${payStatus.paidAmountCurrentMonth.toFixed(2)} / $${athleteMonthlyFee.toFixed(2)} ($${payStatus.remainingCurrentMonth.toFixed(2)} left) · Attendance Enabled`
                                 )
                               : t("Sin abonos aprobados este mes", "No approved installments this month")}
                           </span>
@@ -1869,7 +1872,7 @@ export function AthletePortal({
                           if (canFractionMonthly) {
                             const fullOrRemaining = payStatus.hasPartialAbono
                               ? payStatus.remainingCurrentMonth
-                              : state.monthlyFee || 30;
+                              : athleteMonthlyFee;
                             setPayAmount(String(fullOrRemaining));
                           } else if (selectedCharge) {
                             setPayAmount(String(selectedCharge.amount));
@@ -1891,7 +1894,7 @@ export function AthletePortal({
                           if (canFractionMonthly) {
                             const half = Math.max(
                               1,
-                              Math.round(((state.monthlyFee || 30) / 2) * 100) / 100
+                              Math.round((athleteMonthlyFee / 2) * 100) / 100
                             );
                             setPayAmount(String(half));
                           } else if (selectedCharge) {
@@ -2422,7 +2425,7 @@ export function AthletePortal({
               <p className="font-bold text-white">
                 {t("Monto de Inscripción:", "Enrollment Fee:")}{" "}
                 <span className="font-mono text-amber-300 text-sm">
-                  ${(state.enrollmentFee ?? 30).toFixed(2)}
+                  ${athleteEnrollmentFee.toFixed(2)}
                 </span>
               </p>
               <p className="text-[11px] text-amber-200/90">
@@ -2440,7 +2443,7 @@ export function AthletePortal({
                   setShowEnrollmentNoticeModal(false);
                   setActiveTab("pagos");
                   setPaymentConcept("inscripcion");
-                  setPayAmount(String(state.enrollmentFee ?? 30));
+                  setPayAmount(String(athleteEnrollmentFee));
                   setShowPaymentMethodsModal(true);
                 }}
                 className="flex-1 rounded-xl bg-amber-400 py-2.5 px-4 text-xs font-extrabold text-slate-950 hover:bg-amber-300 cursor-pointer"

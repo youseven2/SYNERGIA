@@ -10,6 +10,7 @@ import {
   createRecordId,
   getAthletePaymentStatus,
   getCurrentMonthKey,
+  getGroupFees,
   loadSynergiaState,
   saveSynergiaState,
 } from "@/lib/synergia-store";
@@ -240,8 +241,8 @@ export function AttendanceControl({
           : t("ASISTENCIA VALIDADA", "ATTENDANCE VALIDATED"),
         detail: payStatus.hasPartialAbono
           ? t(
-              `${targetAthlete.fullName} (${targetAthlete.athleteId}) · ${targetAthlete.category} — Abonado: $${payStatus.paidAmountCurrentMonth.toFixed(2)} / $${(freshState.monthlyFee || 30).toFixed(2)} (Resta $${payStatus.remainingCurrentMonth.toFixed(2)} por completar).`,
-              `${targetAthlete.fullName} (${targetAthlete.athleteId}) · ${targetAthlete.category} — Partial payment: $${payStatus.paidAmountCurrentMonth.toFixed(2)} / $${(freshState.monthlyFee || 30).toFixed(2)} ($${payStatus.remainingCurrentMonth.toFixed(2)} remaining).`
+              `${targetAthlete.fullName} (${targetAthlete.athleteId}) · ${targetAthlete.category} — Abonado: $${payStatus.paidAmountCurrentMonth.toFixed(2)} / $${getGroupFees(freshState, targetAthlete.category).monthlyFee.toFixed(2)} (Resta $${payStatus.remainingCurrentMonth.toFixed(2)} por completar).`,
+              `${targetAthlete.fullName} (${targetAthlete.athleteId}) · ${targetAthlete.category} — Partial payment: $${payStatus.paidAmountCurrentMonth.toFixed(2)} / $${getGroupFees(freshState, targetAthlete.category).monthlyFee.toFixed(2)} ($${payStatus.remainingCurrentMonth.toFixed(2)} remaining).`
             )
           : t(
               `${targetAthlete.fullName} (${targetAthlete.athleteId}) · ${targetAthlete.category} — Solvente al día.`,
