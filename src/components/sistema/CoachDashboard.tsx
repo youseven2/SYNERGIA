@@ -36,6 +36,7 @@ import {
   generateAthleteProfilePdf,
   generateAthletesListPdf,
   generateEvaluationPdf,
+  generatePaymentReceiptPdf,
 } from "@/lib/pdf-report";
 import { AthleteCarnet } from "@/components/AthleteCarnet";
 import { AttendanceControl } from "@/components/sistema/AttendanceControl";
@@ -6055,24 +6056,50 @@ export function CoachDashboard({
                         )}
                       </div>
 
-                      {p.status === "pendiente" && (
-                        <div className="flex flex-wrap gap-2 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => handleReviewPayment(p.id, "aprobado")}
-                            className="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400 cursor-pointer"
-                          >
-                            {t("Aprobar y Descontar", "Approve & Deduct")}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleReviewPayment(p.id, "rechazado")}
-                            className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2 text-xs font-bold text-rose-300 hover:bg-rose-500/20 cursor-pointer"
-                          >
-                            {t("Rechazar", "Reject")}
-                          </button>
-                        </div>
-                      )}
+                      <div className="flex flex-wrap gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const ath = state.athletes.find(
+                              (a) => a.athleteId === p.athleteId
+                            );
+                            generatePaymentReceiptPdf(p, ath?.category);
+                          }}
+                          className="rounded-xl border border-cyan-400/40 bg-cyan-500/15 px-3 py-2 text-xs font-bold text-cyan-200 hover:bg-cyan-500/25 cursor-pointer"
+                        >
+                          📄 {t("Recibo PDF", "Receipt PDF")}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const ath = state.athletes.find(
+                              (a) => a.athleteId === p.athleteId
+                            );
+                            generatePaymentReceiptPdf(p, ath?.category, { print: true });
+                          }}
+                          className="rounded-xl border border-white/20 bg-white/5 px-3 py-2 text-xs font-bold text-slate-200 hover:bg-white/15 cursor-pointer"
+                        >
+                          🖨️ {t("Imprimir", "Print")}
+                        </button>
+                        {p.status === "pendiente" && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => handleReviewPayment(p.id, "aprobado")}
+                              className="rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400 cursor-pointer"
+                            >
+                              {t("Aprobar y Descontar", "Approve & Deduct")}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleReviewPayment(p.id, "rechazado")}
+                              className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2 text-xs font-bold text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+                            >
+                              {t("Rechazar", "Reject")}
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>

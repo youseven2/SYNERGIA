@@ -1073,3 +1073,178 @@ export function generateAttendanceReportPdf(params: {
   drawSynergiaFooter(doc);
   doc.save(`Reporte_Asistencia_SYNERGIA_${params.periodLabel.replace(/\s+/g, "_")}.pdf`);
 }
+
+export function generatePaymentReceiptPdf(
+  payment: AthletePayment,
+  athleteCategory?: string,
+  options?: { print?: boolean }
+): void {
+  const doc = new jsPDF();
+  drawSynergiaLetterhead(doc, "Recibo Oficial de Pago");
+
+  doc.setTextColor(15, 23, 42);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(14);
+  doc.text("RECIBO DE PAGO OFICIAL", 105, 54, { align: "center" });
+  doc.setDrawColor(0, 183, 164);
+  doc.setLineWidth(0.6);
+  doc.line(66, 56.5, 144, 56.5);
+
+  // Banda de control del recibo
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(203, 213, 225);
+  doc.setLineWidth(0.35);
+  doc.roundedRect(14, 62, 182, 24, 2.5, 2.5, "FD");
+  doc.setFillColor(126, 61, 151);
+  doc.rect(14, 62, 2.5, 24, "F");
+
+  const statusText = payment.status.toUpperCase();
+  const dateText = new Date(payment.createdAt).toLocaleString("es-VE");
+
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(9.5);
+  doc.setTextColor(15, 23, 42);
+  doc.text(`N° de Recibo: ${payment.id.toUpperCase()}`, 20, 69);
+  doc.text(`Fecha de Registro: ${dateText}`, 20, 75.5);
+  doc.text(`Estado: ${statusText}`, 20, 82);
+
+  // Monto destacado a la derecha
+  doc.setFillColor(15, 23, 42);
+  doc.roundedRect(140, 65.5, 50, 17, 2, 2, "F");
+  doc.setTextColor(148, 163, 184);
+  doc.setFontSize(7.5);
+  doc.text("MONTO CANCELADO", 165, 71, { align: "center" });
+  doc.setTextColor(0, 183, 164);
+  doc.setFontSize(13);
+  doc.text(`$${payment.amount.toFixed(2)}`, 165, 79, { align: "center" });
+
+  // Datos del Atleta
+  let y = 95;
+  doc.setTextColor(15, 23, 42);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10);
+  doc.text("DATOS DEL ATLETA", 14, y);
+  y += 4;
+  doc.setDrawColor(226, 232, 240);
+  doc.roundedRect(14, y, 182, 24, 2.5, 2.5, "D");
+
+  doc.setFontSize(9);
+  doc.setFont("helvetica", "bold");
+  doc.text("Nombre Completo:", 19, y + 7);
+  doc.setFont("helvetica", "normal");
+  doc.text((payment.athleteName || "").trim().toUpperCase(), 55, y + 7);
+
+  doc.setFont("helvetica", "bold");
+  doc.text("ID Oficial:", 19, y + 13.5);
+  doc.setFont("helvetica", "normal");
+  doc.text(payment.athleteId, 55, y + 13.5);
+
+  doc.setFont("helvetica", "bold");
+  doc.text("Grupo / Categoría:", 19, y + 20);
+  doc.setFont("helvetica", "normal");
+  doc.text(athleteCategory || "SYNERGIA ALL STARS", 55, y + 20);
+
+  // Detalle del Pago
+  y += 33;
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(10);
+  doc.text("DETALLE DEL PAGO", 14, y);
+  y += 4;
+  doc.roundedRect(14, y, 182, 62, 2.5, 2.5, "D");
+
+  const methodLabel = payment.method.replace("_", " ").toUpperCase();
+  const conceptLabel =
+    payment.paymentConceptLabel || `Mensualidad ${payment.monthKey}`;
+  const planLabel =
+    payment.paymentPlan === "abono"
+      ? `Abono / Fraccionado${
+          payment.installmentTotal && payment.installmentTotal > 1
+            ? ` (Cuota ${payment.installmentNumber ?? 1}/${payment.installmentTotal})`
+            : ""
+        }`
+      : "Pago Completo";
+
+  const rows: Array<[string, string]> = [
+    ["Concepto:", conceptLabel],
+    ["Mes Correspondiente:", payment.monthKey],
+    ["Modalidad:", planLabel],
+    ["Método de Pago:", methodLabel],
+    ["Banco / Plataforma:", payment.bank || "N/A"],
+    ["Referencia:", payment.reference || "N/A"],
+    [
+      "Cédula / Teléfono:",
+      `${payment.documentId || "N/A"}${payment.phone ? ` · ${payment.phone}` : ""}`,
+    ],
+    [
+      "Verificación:",
+      payment.reviewedBy
+        ? `${payment.reviewedBy}${
+            payment.reviewedAt
+              ? ` (${new Date(payment.reviewedAt).toLocaleString("es-VE")})`
+              : ""
+          }`
+        : statusText,
+    ],
+  ];
+
+  let rowY = y + 7;
+  rows.forEach(([label, value]) => {
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8.8);
+    doc.setTextColor(71, 85, 105);
+    doc.text(label, 19, rowY);
+    doc.setFont("helvetica", "normal");
+    doc.setTextColor(15, 23, 42);
+    doc.text(String(value).slice(0, 68), 62, rowY);
+    rowY += 6.8;
+  });
+
+  if (payment.notes) {
+    y += 68;
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(8.8);
+    doc.setTextColor(15, 23, 42);
+    doc.text("Observaciones:", 14, y);
+    doc.setFont("helvetica", "normal");
+    const noteLines = doc.splitTextToSize(payment.notes, 182);
+    doc.text(noteLines, 14, y + 5.5);
+    y += 14;
+  } else {
+    y += 72;
+  }
+
+  // Cuadro de control físico e impresión
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(148, 163, 184);
+  doc.roundedRect(14, y, 182, 26, 2.5, 2.5, "FD");
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8.8);
+  doc.setTextColor(15, 23, 42);
+  doc.text("CONTROL FÍSICO DE CAJA Y ADMINISTRACIÓN", 20, y + 7);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8.2);
+  doc.text("Recibido / Revisado por: ___________________________", 20, y + 15);
+  doc.text("Firma y Sello SYNERGIA: ___________________________", 112, y + 15);
+  doc.text(
+    "Documento válido para control administrativo interno de SYNERGIA ALL STARS.",
+    20,
+    y + 22
+  );
+
+  drawSynergiaFooter(doc);
+
+  const safeId = payment.athleteId.replace(/[^a-zA-Z0-9_-]/g, "");
+  const fileName = `Recibo_Pago_${safeId}_${payment.monthKey}.pdf`;
+
+  if (options?.print) {
+    doc.autoPrint();
+    const blobUrl = doc.output("bloburl");
+    const win = typeof window !== "undefined" ? window.open(blobUrl, "_blank") : null;
+    if (!win) {
+      doc.save(fileName);
+    }
+    return;
+  }
+
+  doc.save(fileName);
+}

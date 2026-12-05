@@ -17,7 +17,10 @@ import {
   saveSynergiaState,
   syncSynergiaStateFromServer,
 } from "@/lib/synergia-store";
-import { generateAthleteProfilePdf } from "@/lib/pdf-report";
+import {
+  generateAthleteProfilePdf,
+  generatePaymentReceiptPdf,
+} from "@/lib/pdf-report";
 import { AthleteCarnet } from "@/components/AthleteCarnet";
 import { useDevice } from "@/components/DeviceContext";
 import { useI18n } from "@/components/I18nContext";
@@ -2197,6 +2200,24 @@ export function AthletePortal({
                         className="mt-2 h-24 w-auto rounded-lg border border-white/10 object-cover"
                       />
                     )}
+                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-white/10">
+                      <button
+                        type="button"
+                        onClick={() => generatePaymentReceiptPdf(p, athlete.category)}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/40 bg-cyan-500/15 px-3 py-1.5 text-[11px] font-bold text-cyan-200 hover:bg-cyan-500/25 cursor-pointer"
+                      >
+                        📄 {t("Descargar Recibo", "Download Receipt")}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          generatePaymentReceiptPdf(p, athlete.category, { print: true })
+                        }
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-white/20 bg-white/5 px-3 py-1.5 text-[11px] font-bold text-slate-200 hover:bg-white/15 cursor-pointer"
+                      >
+                        🖨️ {t("Imprimir", "Print")}
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
