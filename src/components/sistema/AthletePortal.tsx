@@ -788,14 +788,14 @@ export function AthletePortal({
           <div className="rounded-2xl border border-rose-500/50 bg-rose-500/20 p-4 text-xs text-rose-100">
             <p className="text-sm font-extrabold text-rose-200">
               {t(
-                "ATLETA SUSPENDIDO DE PRÁCTICAS (2 MESES EN MORA)",
-                "ATHLETE SUSPENDED FROM PRACTICE (2 MONTHS OVERDUE)"
+                "ATLETA SUSPENDIDO DE PRÁCTICAS (3 MESES EN MORA)",
+                "ATHLETE SUSPENDED FROM PRACTICE (3 MONTHS OVERDUE)"
               )}
             </p>
             <p className="mt-1">
               {t(
-                `Tienes 2 meses consecutivos pendientes (${payStatus.previousMonth} y ${payStatus.currentMonth}). Tu asistencia será rechazada hasta cancelar la totalidad de tu mora en el Módulo de Pagos.`,
-                `You have 2 consecutive unpaid months (${payStatus.previousMonth} & ${payStatus.currentMonth}). Attendance will be rejected until full overdue balance is paid in the Payments Module.`
+                `Tienes 3 meses consecutivos pendientes hasta ${payStatus.currentMonth}. Tu asistencia será rechazada hasta cancelar la totalidad de tu mora en el Módulo de Pagos.`,
+                `You have 3 consecutive unpaid months up to ${payStatus.currentMonth}. Attendance will be rejected until full overdue balance is paid in the Payments Module.`
               )}
             </p>
           </div>

@@ -4122,7 +4122,7 @@ export function CoachDashboard({
                       }`}
                     >
                       {athPayStatus.isSuspended
-                        ? t("SUSPENDIDO (2 meses)", "SUSPENDED (2 mos)")
+                        ? t("SUSPENDIDO (3 meses)", "SUSPENDED (3 mos)")
                         : t("Moroso", "Overdue")}
                     </span>
                   </div>
@@ -4146,7 +4146,7 @@ export function CoachDashboard({
                       if (digits.startsWith("0")) digits = "58" + digits.slice(1);
                       if (digits.length < 7) return null;
                       const statusLabel = athPayStatus.isSuspended
-                        ? "SUSPENDIDO POR MOROSIDAD (2 meses o más)"
+                        ? "SUSPENDIDO POR MOROSIDAD (3 meses o más)"
                         : "PAGO PENDIENTE / MOROSO";
                       const waMsg = [
                         `Hola ${ath.repName ? ath.repName : ath.fullName}, te saludamos de *SYNERGIA All Stars Cheer*.`,

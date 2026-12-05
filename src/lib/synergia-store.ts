@@ -719,6 +719,7 @@ export function getAthletePaymentStatus(
   const m = String(referenceDate.getMonth() + 1).padStart(2, "0");
   const currentMonth = `${y}-${m}`;
   const previousMonth = getPreviousMonthKey(currentMonth);
+  const twoMonthsAgo = getPreviousMonthKey(previousMonth);
   const fee = getGroupFees(state, athlete.category).monthlyFee;
 
   const approvedFor = (mk: string) =>
@@ -737,6 +738,7 @@ export function getAthletePaymentStatus(
   const hasPartialAbono = paidAmountCurrentMonth > 0 && paidAmountCurrentMonth < fee;
   const paidCurrentMonth = paidAmountCurrentMonth >= fee;
   const paidPreviousMonth = approvedFor(previousMonth) >= fee;
+  const paidTwoMonthsAgo = approvedFor(twoMonthsAgo) >= fee;
 
   const formalizedMonth = athlete.formalizedAt
     ? athlete.formalizedAt.slice(0, 7)
@@ -749,10 +751,18 @@ export function getAthletePaymentStatus(
     paidAmountCurrentMonth === 0 &&
     !paidCurrentMonth &&
     !paidPreviousMonth &&
+    !paidTwoMonthsAgo &&
+    formalizedMonth <= twoMonthsAgo
+  ) {
+    consecutiveUnpaidMonths = 3;
+    isSuspended = true;
+  } else if (
+    paidAmountCurrentMonth === 0 &&
+    !paidCurrentMonth &&
+    !paidPreviousMonth &&
     formalizedMonth <= previousMonth
   ) {
     consecutiveUnpaidMonths = 2;
-    isSuspended = true;
   } else if (!paidCurrentMonth) {
     consecutiveUnpaidMonths = 1;
   }
@@ -795,7 +805,7 @@ export function syncScheduledPaymentReminders(
     if (alreadySent) continue;
 
     const message = status.isSuspended
-      ? `SUSPENSIÓN DE PRÁCTICAS (${dayTag}): Acumulas 2 meses consecutivos sin pago (${status.previousMonth} y ${status.currentMonth}). Debes cancelar la totalidad de tu mora para reactivar tu asistencia.`
+      ? `SUSPENSIÓN DE PRÁCTICAS (${dayTag}): Acumulas 3 meses consecutivos sin pago hasta ${status.currentMonth}. Debes cancelar la totalidad de tu mora para reactivar tu asistencia.`
       : `Recordatorio de Pago (Día ${dayOfMonth} · ${currentMonth}): Tu mensualidad vence el 15 de este mes. Registra tu pago en el Módulo de Pagos para evitar mora o suspensión.`;
 
     newNotifs.push({

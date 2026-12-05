@@ -172,8 +172,8 @@ export function AttendanceControl({
             "ATTENDANCE REJECTED · ATHLETE SUSPENDED"
           ),
           detail: t(
-            `${targetAthlete.fullName} (${targetAthlete.athleteId}) presenta 2 meses consecutivos sin cancelar (${payStatus.previousMonth} y ${payStatus.currentMonth}). Queda suspendido de sus prácticas hasta pagar la totalidad de su mora.`,
-            `${targetAthlete.fullName} (${targetAthlete.athleteId}) has 2 consecutive unpaid months (${payStatus.previousMonth} & ${payStatus.currentMonth}). Suspended from practice until full overdue balance is paid.`
+            `${targetAthlete.fullName} (${targetAthlete.athleteId}) presenta 3 meses consecutivos sin cancelar hasta ${payStatus.currentMonth}. Queda suspendido de sus prácticas hasta pagar la totalidad de su mora.`,
+            `${targetAthlete.fullName} (${targetAthlete.athleteId}) has 3 consecutive unpaid months up to ${payStatus.currentMonth}. Suspended from practice until full overdue balance is paid.`
           ),
         });
         return;
