@@ -2848,7 +2848,7 @@ export function CoachDashboard({
 
       {/* TAB 3: EVALUACIÓN Y PDF */}
       {activeTab === "evaluacion" && (
-        <div className="grid gap-8 lg:grid-cols-3">
+        <div className="space-y-6">
           {/* Llamar al atleta por nombre */}
           <div className="rounded-2xl border border-white/10 bg-[#0D1322] p-5 space-y-4">
             <h2 className="text-lg font-bold text-white">
@@ -3015,15 +3015,16 @@ export function CoachDashboard({
             </div>
           </div>
 
-          {/* Formulario con Check Marks */}
-          <div className="lg:col-span-2 rounded-2xl border border-white/10 bg-[#0D1322] p-6 space-y-5">
-            {!currentEvalApp ? (
-              <div className="py-16 text-center text-slate-400 text-sm">
-                Selecciona o llama el nombre de un atleta en la columna
-                izquierda para cargar su formulario de evaluación.
-              </div>
-            ) : (
-              <>
+          {/* Ventana Flotante: Formulario con Check Marks */}
+          {currentEvalApp && (
+            <div
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+              onClick={() => setSelectedEvalAppId("")}
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-2xl border border-white/15 bg-[#0D1322] p-6 space-y-5 shadow-2xl"
+              >
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-white/10 pb-4">
                   <div>
                     <span className="text-xs font-bold uppercase text-emerald-400">
@@ -3060,6 +3061,14 @@ export function CoachDashboard({
                       className="rounded-xl border border-cyan-400/40 bg-cyan-500/15 px-3 py-2 text-xs font-bold text-cyan-200 hover:bg-cyan-500/25 cursor-pointer"
                     >
                       + {t("Nueva Prueba", "New Test")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedEvalAppId("")}
+                      className="flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/5 text-xs font-bold text-slate-300 hover:bg-white/15 hover:text-white cursor-pointer"
+                      aria-label={t("Cerrar ventana", "Close window")}
+                    >
+                      ✕
                     </button>
                   </div>
                 </div>
@@ -3277,7 +3286,7 @@ export function CoachDashboard({
 
                 {deleteEvalTarget && (
                   <div
-                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+                    className="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
                     onClick={() => setDeleteEvalTarget(null)}
                   >
                     <form
@@ -3335,9 +3344,9 @@ export function CoachDashboard({
                     </form>
                   </div>
                 )}
-              </>
-            )}
-          </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

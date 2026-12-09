@@ -1251,12 +1251,12 @@ export function generatePaymentReceiptPdf(
 
 export function generateAthleteConstanciaPdf(athlete: AthleteProfile): void {
   const doc = new jsPDF();
-  drawSynergiaLetterhead(doc, "Constancia Oficial de Pertenencia");
+  drawSynergiaLetterhead(doc, "Constancia Deportiva Oficial");
 
   doc.setTextColor(15, 23, 42);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(15);
-  doc.text("CONSTANCIA DE PERTENENCIA", 105, 58, { align: "center" });
+  doc.text("CONSTANCIA DEPORTIVA", 105, 58, { align: "center" });
   doc.setDrawColor(0, 183, 164);
   doc.setLineWidth(0.7);
   doc.line(58, 61, 152, 61);
@@ -1353,5 +1353,5 @@ export function generateAthleteConstanciaPdf(athlete: AthleteProfile): void {
   doc.text("Club Deportivo Exclusivo de Porrismo", 105, sigY + 17, { align: "center" });
 
   drawSynergiaFooter(doc);
-  doc.save(`Constancia_SYNERGIA_${athlete.athleteId}.pdf`);
+  doc.save(`Constancia_Deportiva_SYNERGIA_${athlete.athleteId}.pdf`);
 }
