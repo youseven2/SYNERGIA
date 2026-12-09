@@ -41,6 +41,7 @@ export function AttendanceControl({
   const [reportCategory, setReportCategory] = useState<string>("TODAS");
   const [reportMonth, setReportMonth] = useState(getCurrentMonthKey());
   const [reportDate, setReportDate] = useState("");
+  const [reportSearch, setReportSearch] = useState("");
 
   const [manualId, setManualId] = useState(
     restrictedAthlete?.athleteId ?? ""
@@ -91,19 +92,25 @@ export function AttendanceControl({
       // Sincronizar siempre con el estado más reciente guardado en localStorage
       const freshState = loadSynergiaState();
 
-      const targetAthlete = freshState.athletes.find((a) => {
-        const athId = normalize(a.athleteId);
-        const docId = normalize(a.documentId || "");
-        const user = normalize(a.username || "");
-        const appId = normalize(a.applicationId || "");
-        return (
-          athId === cleaned ||
-          (docId && docId === cleaned) ||
-          (user && user === cleaned) ||
-          (appId && appId === cleaned) ||
-          cleaned.includes(athId)
-        );
-      });
+      const targetAthlete =
+        freshState.athletes.find((a) => {
+          const athId = normalize(a.athleteId);
+          const docId = normalize(a.documentId || "");
+          const user = normalize(a.username || "");
+          const appId = normalize(a.applicationId || "");
+          return (
+            athId === cleaned ||
+            (docId && docId === cleaned) ||
+            (user && user === cleaned) ||
+            (appId && appId === cleaned) ||
+            cleaned.includes(athId)
+          );
+        }) ??
+        (method === "manual" && cleaned.length >= 3
+          ? freshState.athletes.find((a) =>
+              normalize(a.fullName).includes(cleaned)
+            )
+          : undefined);
 
       if (!targetAthlete) {
         // Sincronizar también con aspirantes inscritos desde INSCRIBETE
@@ -399,9 +406,18 @@ export function AttendanceControl({
   }, [allCategories, rollGroupFilter, rollSearch, state.athletes]);
 
   const reportData = useMemo(() => {
-    const targetAthletes = state.athletes.filter(
-      (a) => reportCategory === "TODAS" || a.category === reportCategory
-    );
+    const rq = reportSearch.trim().toLowerCase();
+    const targetAthletes = state.athletes.filter((a) => {
+      const matchesCat =
+        reportCategory === "TODAS" || a.category === reportCategory;
+      if (!matchesCat) return false;
+      if (!rq) return true;
+      return (
+        a.fullName.toLowerCase().includes(rq) ||
+        a.athleteId.toLowerCase().includes(rq) ||
+        (a.documentId || "").toLowerCase().includes(rq)
+      );
+    });
 
     const sessionDaysSet = new Set<string>();
     if (reportDate) {
@@ -458,7 +474,7 @@ export function AttendanceControl({
       totalAbsent,
       groupSummary,
     };
-  }, [state.athletes, state.attendanceRecords, reportCategory, reportMonth, reportDate, allCategories]);
+  }, [state.athletes, state.attendanceRecords, reportCategory, reportMonth, reportDate, reportSearch, allCategories]);
 
   return (
     <div className="space-y-6">
@@ -550,7 +566,7 @@ export function AttendanceControl({
               list={restrictedAthlete ? undefined : "synced-athlete-ids"}
               value={manualId}
               onChange={(e) => setManualId(e.target.value)}
-              placeholder="Ej. V-28450123-001"
+              placeholder={t("Ej. Nombre del atleta o V-28450123-001", "e.g. Athlete name or V-28450123-001")}
               className="flex-1 rounded-xl border border-white/15 bg-[#070B14] px-3.5 py-2.5 text-sm font-mono text-white focus:border-[#00B7A4] focus:outline-none"
             />
             {!restrictedAthlete && (
@@ -725,7 +741,7 @@ export function AttendanceControl({
               type="text"
               value={rollSearch}
               onChange={(e) => setRollSearch(e.target.value)}
-              placeholder={t("Buscar atleta o ID...", "Search athlete or ID...")}
+              placeholder={t("Buscar por nombre, ID o cédula...", "Search by name, ID or doc...")}
               className="rounded-xl border border-white/15 bg-[#070B14] px-3.5 py-2 text-xs text-white placeholder:text-slate-500 focus:border-[#00B7A4] focus:outline-none"
             />
             <select
@@ -845,6 +861,19 @@ export function AttendanceControl({
           </div>
 
           <div className="flex flex-wrap items-end gap-2.5">
+            <div>
+              <label className="block text-[10px] font-semibold text-slate-300 mb-1">
+                {t("Buscar por nombre o ID", "Search by name or ID")}
+              </label>
+              <input
+                type="text"
+                value={reportSearch}
+                onChange={(e) => setReportSearch(e.target.value)}
+                placeholder={t("Nombre del atleta...", "Athlete name...")}
+                className="rounded-xl border border-white/15 bg-[#070B14] px-3 py-2 text-xs text-white placeholder:text-slate-500 focus:border-[#00B7A4] focus:outline-none"
+              />
+            </div>
+
             <div>
               <label className="block text-[10px] font-semibold text-slate-300 mb-1">
                 {t("Categoría / Grupo", "Category / Group")}
