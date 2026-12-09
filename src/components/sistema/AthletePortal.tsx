@@ -1988,16 +1988,24 @@ export function AthletePortal({
                 </div>
               )}
 
-              {paymentConcept === "actividad_especial" && (
+              {paymentConcept === "actividad_especial" && (() => {
+                const visibleSpecialCharges = (state.specialCharges ?? []).filter(
+                  (c) =>
+                    !c.targetGroups ||
+                    c.targetGroups.length === 0 ||
+                    c.targetGroups.includes("GENERAL") ||
+                    c.targetGroups.includes(athlete.category)
+                );
+                return (
                 <div>
                   <label className="block text-[11px] font-semibold text-slate-300 mb-1">
                     {t("Selecciona el torneo o actividad *", "Select tournament or activity *")}
                   </label>
-                  {(state.specialCharges ?? []).length === 0 ? (
+                  {visibleSpecialCharges.length === 0 ? (
                     <p className="text-[11px] text-amber-300">
                       {t(
-                        "No hay cobros de torneos o actividades publicados por el entrenador.",
-                        "No tournament or activity fees published by coaches yet."
+                        "No hay cobros de torneos o actividades publicados para tu grupo.",
+                        "No tournament or activity fees published for your group."
                       )}
                     </p>
                   ) : (
@@ -2006,7 +2014,7 @@ export function AthletePortal({
                       value={selectedChargeId}
                       onChange={(e) => {
                         setSelectedChargeId(e.target.value);
-                        const found = (state.specialCharges ?? []).find(
+                        const found = visibleSpecialCharges.find(
                           (c) => c.id === e.target.value
                         );
                         if (found) setPayAmount(String(found.amount));
@@ -2014,7 +2022,7 @@ export function AthletePortal({
                       className="w-full rounded-xl border border-white/15 bg-[#0D1322] px-3 py-2 text-xs text-white"
                     >
                       <option value="">{t("-- Elige una actividad --", "-- Choose activity --")}</option>
-                      {(state.specialCharges ?? []).map((c) => (
+                      {visibleSpecialCharges.map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.title} — ${c.amount.toFixed(2)}
                           {c.allowInstallments ? ` (Hasta ${c.maxInstallments} pagos)` : ""}
@@ -2024,7 +2032,8 @@ export function AthletePortal({
                     </select>
                   )}
                 </div>
-              )}
+                );
+              })()}
 
               {/* Modalidad de Pago: Completo vs Fraccionado / Abono */}
               {(() => {
@@ -2286,19 +2295,30 @@ export function AthletePortal({
                 </div>
 
                 {payMethod === "pago_movil" && (
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-200">
-                      {t("Número de Teléfono *", "Phone Number *")}
-                    </label>
-                    <input
-                      type="tel"
-                      required
-                      value={payPhone}
-                      onChange={(e) => setPayPhone(e.target.value)}
-                      placeholder="0414-0000000"
-                      className="mt-1.5 w-full rounded-xl border border-white/15 bg-[#070B14] px-3.5 py-2.5 text-sm text-white focus:border-emerald-400 focus:outline-none"
-                    />
-                  </div>
+                  <>
+                    <div>
+                      <label className="block text-xs font-semibold text-slate-200">
+                        {t("Número de Teléfono *", "Phone Number *")}
+                      </label>
+                      <input
+                        type="tel"
+                        required
+                        value={payPhone}
+                        onChange={(e) => setPayPhone(e.target.value)}
+                        placeholder="0414-0000000"
+                        className="mt-1.5 w-full rounded-xl border border-white/15 bg-[#070B14] px-3.5 py-2.5 text-sm text-white focus:border-emerald-400 focus:outline-none"
+                      />
+                    </div>
+                    <div className="sm:col-span-2 rounded-xl border border-amber-400/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200">
+                      <strong className="font-bold">
+                        {t("Nota de tasa BCV:", "BCV Rate Notice:")}
+                      </strong>{" "}
+                      {t(
+                        "El monto a transferir por Pago Móvil debe ser calculado a la tasa Euro del Banco Central de Venezuela (BCV) vigente.",
+                        "The Pago Móvil transfer amount must be calculated at the current Central Bank of Venezuela (BCV) Euro rate."
+                      )}
+                    </div>
+                  </>
                 )}
               </div>
             )}
@@ -2835,6 +2855,13 @@ export function AthletePortal({
                       0424-1535062
                     </span>
                   </div>
+                </div>
+
+                <div className="rounded-xl border border-amber-400/35 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
+                  {t(
+                    "Importante: Al enviar tu Pago Móvil, el monto en bolívares debe ser calculado según la tasa Euro del Banco Central de Venezuela (BCV).",
+                    "Important: When sending Pago Móvil, the amount in bolivars must be calculated using the Central Bank of Venezuela (BCV) Euro rate."
+                  )}
                 </div>
 
                 <div className="flex justify-end">

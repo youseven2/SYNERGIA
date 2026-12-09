@@ -262,6 +262,8 @@ export function CoachDashboard({
   const [chargeDueDate, setChargeDueDate] = useState("");
   const [chargeDesc, setChargeDesc] = useState("");
   const [chargeMaxInstallments, setChargeMaxInstallments] = useState<1 | 2 | 3>(1);
+  const [chargeTargetMode, setChargeTargetMode] = useState<"general" | "groups">("general");
+  const [chargeTargetGroups, setChargeTargetGroups] = useState<string[]>([]);
   const [specialChargeModalOpen, setSpecialChargeModalOpen] = useState(false);
   const [pendingPaymentsModalOpen, setPendingPaymentsModalOpen] = useState(false);
   const [selectedPendingPaymentId, setSelectedPendingPaymentId] = useState<string | null>(null);
@@ -1243,6 +1245,11 @@ export function CoachDashboard({
     if (!chargeTitle.trim() || !Number.isFinite(amountNum) || amountNum <= 0) {
       return;
     }
+    if (chargeTargetMode === "groups" && chargeTargetGroups.length === 0) {
+      return;
+    }
+    const resolvedTargets =
+      chargeTargetMode === "general" ? ["GENERAL"] : chargeTargetGroups;
     const newCharge: SpecialCharge = {
       id: createRecordId("chg"),
       title: chargeTitle.trim(),
@@ -1252,6 +1259,7 @@ export function CoachDashboard({
       allowInstallments: chargeMaxInstallments > 1,
       maxInstallments:
         chargeMaxInstallments > 1 ? (chargeMaxInstallments as 2 | 3) : undefined,
+      targetGroups: resolvedTargets,
       createdAt: new Date().toISOString(),
       createdBy: currentUser?.username ?? "admin",
     };
@@ -1262,13 +1270,15 @@ export function CoachDashboard({
       },
       "CREACION",
       "Contabilidad (Cobros Especiales)",
-      `Cobro extraordinario/torneo creado: "${newCharge.title}" ($${newCharge.amount.toFixed(2)})${newCharge.allowInstallments ? ` · Hasta ${newCharge.maxInstallments} pagos` : ""}.`
+      `Cobro extraordinario/torneo creado: "${newCharge.title}" ($${newCharge.amount.toFixed(2)})${newCharge.allowInstallments ? ` · Hasta ${newCharge.maxInstallments} pagos` : ""} · Alcance: ${chargeTargetMode === "general" ? "General" : chargeTargetGroups.join(", ")}.`
     );
     setChargeTitle("");
     setChargeAmount("");
     setChargeDueDate("");
     setChargeDesc("");
     setChargeMaxInstallments(1);
+    setChargeTargetMode("general");
+    setChargeTargetGroups([]);
     setSpecialChargeModalOpen(false);
   }
 
@@ -6210,6 +6220,72 @@ export function CoachDashboard({
               </div>
             </div>
 
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-slate-200">
+                {t("Alcance del Cobro (General o por Grupos)", "Fee Scope (General or by Groups)")}
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setChargeTargetMode("general")}
+                  className={`rounded-xl border py-2 px-3 text-xs font-bold transition cursor-pointer ${
+                    chargeTargetMode === "general"
+                      ? "border-cyan-400 bg-cyan-500/20 text-cyan-100"
+                      : "border-white/15 bg-[#070B14] text-slate-300 hover:text-white"
+                  }`}
+                >
+                  {t("General (Todos los grupos)", "General (All groups)")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setChargeTargetMode("groups")}
+                  className={`rounded-xl border py-2 px-3 text-xs font-bold transition cursor-pointer ${
+                    chargeTargetMode === "groups"
+                      ? "border-cyan-400 bg-cyan-500/20 text-cyan-100"
+                      : "border-white/15 bg-[#070B14] text-slate-300 hover:text-white"
+                  }`}
+                >
+                  {t("Grupos seleccionados", "Selected groups")}
+                </button>
+              </div>
+              {chargeTargetMode === "groups" && (
+                <div className="grid gap-1.5 sm:grid-cols-2 rounded-xl border border-white/10 bg-[#070B14] p-3 max-h-40 overflow-y-auto">
+                  {Array.from(
+                    new Set([
+                      ...CHEER_CATEGORIES,
+                      ...state.athletes.map((a) => a.category).filter(Boolean),
+                    ])
+                  ).map((grp) => {
+                    const checked = chargeTargetGroups.includes(grp);
+                    return (
+                      <label
+                        key={grp}
+                        className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[11px] cursor-pointer ${
+                          checked
+                            ? "border-cyan-400/50 bg-cyan-500/15 text-cyan-100 font-semibold"
+                            : "border-white/10 bg-[#0D1322] text-slate-300"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setChargeTargetGroups((prev) =>
+                              prev.includes(grp)
+                                ? prev.filter((g) => g !== grp)
+                                : [...prev, grp]
+                            )
+                          }
+                          className="h-3.5 w-3.5 accent-cyan-400 rounded cursor-pointer"
+                        />
+                        <span className="truncate">{grp}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
             <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-slate-200">
                 {t("Modalidad de Pago del Evento / Actividad", "Event / Activity Payment Plan")}
@@ -6515,6 +6591,13 @@ export function CoachDashboard({
                           ? t(`Fraccionado: hasta ${chg.maxInstallments} pagos`, `Installments: up to ${chg.maxInstallments}`)
                           : t("Solo pago completo", "Full payment only")}
                       </span>
+                      <p className="text-[10px] text-cyan-300 font-semibold pt-0.5">
+                        {!chg.targetGroups ||
+                        chg.targetGroups.length === 0 ||
+                        chg.targetGroups.includes("GENERAL")
+                          ? t("Alcance: General (Todos los grupos)", "Scope: General (All groups)")
+                          : `${t("Grupos:", "Groups:")} ${chg.targetGroups.join(", ")}`}
+                      </p>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
                       <span className="font-mono text-sm font-extrabold text-purple-200">

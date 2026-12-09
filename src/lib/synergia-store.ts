@@ -213,6 +213,7 @@ export interface SpecialCharge {
   dueDate?: string;
   allowInstallments?: boolean;
   maxInstallments?: 2 | 3;
+  targetGroups?: string[];
   createdAt: string;
   createdBy: string;
 }
