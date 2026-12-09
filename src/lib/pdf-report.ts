@@ -9,6 +9,7 @@ import {
   RegistrationApplication,
 } from "./synergia-store";
 import { AnalyticsState, formatDuration } from "./analytics-store";
+import { DANIELA_SIGNATURE_PNG, FELIX_SIGNATURE_PNG } from "./pdf-signatures";
 
 function drawSynergiaLetterhead(doc: jsPDF, subtitle: string): void {
   // Marco doble ejecutivo de hoja membretada
@@ -71,6 +72,31 @@ function drawSynergiaLetterhead(doc: jsPDF, subtitle: string): void {
 }
 
 function drawSynergiaFooter(doc: jsPDF): void {
+  // Firmas digitales oficiales (Director/a y Subdirector/a)
+  try {
+    doc.addImage(DANIELA_SIGNATURE_PNG, "PNG", 40, 249, 36, 16);
+    doc.addImage(FELIX_SIGNATURE_PNG, "PNG", 134, 249, 36, 16);
+  } catch {
+    // fallback to lines/labels if image decode is unavailable
+  }
+
+  doc.setDrawColor(100, 116, 139);
+  doc.setLineWidth(0.35);
+  doc.line(32, 266.5, 84, 266.5);
+  doc.line(126, 266.5, 178, 266.5);
+
+  doc.setTextColor(15, 23, 42);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(8);
+  doc.text("Daniela Manzanilla", 58, 270.5, { align: "center" });
+  doc.text("Félix Orta", 152, 270.5, { align: "center" });
+
+  doc.setTextColor(71, 85, 105);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(7.2);
+  doc.text("Director/a · SYNERGIA ALL STARS", 58, 274.5, { align: "center" });
+  doc.text("Subdirector/a · SYNERGIA ALL STARS", 152, 274.5, { align: "center" });
+
   doc.setFillColor(0, 183, 164);
   doc.rect(8, 281, 118, 1.5, "F");
   doc.setFillColor(126, 61, 151);
@@ -1335,22 +1361,6 @@ export function generateAthleteConstanciaPdf(athlete: AthleteProfile): void {
   doc.setFont("helvetica", "normal");
   doc.text(`ID OFICIAL: ${athlete.athleteId}   ·   C.I / DOC: ${docId}`, 28, y + 14.5);
   doc.text(`GRUPO: ${athlete.category}   ·   INGRESO: ${joinDate}`, 28, y + 21.5);
-
-  // Firma de la Directora / Director de la Escuela
-  const sigY = 232;
-  doc.setDrawColor(15, 23, 42);
-  doc.setLineWidth(0.5);
-  doc.line(62, sigY, 148, sigY);
-
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(10.5);
-  doc.setTextColor(15, 23, 42);
-  doc.text("Directora / Director de la Escuela", 105, sigY + 6.5, { align: "center" });
-  doc.setFont("helvetica", "normal");
-  doc.setFontSize(9);
-  doc.setTextColor(71, 85, 105);
-  doc.text("Dirección General · SYNERGIA ALL STARS", 105, sigY + 12, { align: "center" });
-  doc.text("Club Deportivo Exclusivo de Porrismo", 105, sigY + 17, { align: "center" });
 
   drawSynergiaFooter(doc);
   doc.save(`Constancia_Deportiva_SYNERGIA_${athlete.athleteId}.pdf`);
