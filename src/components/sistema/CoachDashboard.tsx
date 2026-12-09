@@ -529,15 +529,22 @@ export function CoachDashboard({
     e.preventDefault();
     if (!citaAppId) return;
     const citaApp = state.applications.find((a) => a.id === citaAppId);
+    const now = new Date();
+    const currentLocalDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const currentLocalTime = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    const effectiveDate = citaDate.trim() || currentLocalDate;
+    const effectiveTime = citaTime.trim() || currentLocalTime;
+    const effectiveCategory = citaCategory || CHEER_CATEGORIES[0];
+
     const updatedApps = state.applications.map((app) =>
       app.id === citaAppId
         ? {
             ...app,
             status: "cita_asignada" as const,
-            appointmentDate: citaDate,
-            appointmentTime: citaTime,
+            appointmentDate: effectiveDate,
+            appointmentTime: effectiveTime,
             assignedFormId: citaFormId || state.forms[0]?.id,
-            assignedCategory: citaCategory,
+            assignedCategory: effectiveCategory,
           }
         : app
     );
@@ -545,22 +552,23 @@ export function CoachDashboard({
       { ...state, applications: updatedApps },
       "MODIFICACION",
       "Inscripción",
-      `Cita de evaluación asignada a ${citaApp?.fullName ?? citaAppId} (${citaDate} ${citaTime} · ${citaCategory}).`
+      `Cita de evaluación asignada a ${citaApp?.fullName ?? citaAppId} (${effectiveDate} ${effectiveTime} · ${effectiveCategory}).`
     );
 
-    if (citaApp) {
-      const rawPhone = (citaApp.repPhone || citaApp.phone || "").trim();
+    const savedApp = updatedApps.find((a) => a.id === citaAppId) ?? citaApp;
+    if (savedApp) {
+      const rawPhone = (savedApp.repPhone || savedApp.phone || "").trim();
       let digits = rawPhone.replace(/\D/g, "");
       if (digits.startsWith("0")) {
         digits = `58${digits.slice(1)}`;
       }
       const recipientName =
-        citaApp.isMinor && citaApp.repName
-          ? citaApp.repName
-          : citaApp.fullName;
+        savedApp.isMinor && savedApp.repName
+          ? savedApp.repName
+          : savedApp.fullName;
 
-      const isBellasArtes = citaCategory.toLowerCase().includes("bellas artes");
-      const isDosCaminos = citaCategory.toLowerCase().includes("dos caminos");
+      const isBellasArtes = effectiveCategory.toLowerCase().includes("bellas artes");
+      const isDosCaminos = effectiveCategory.toLowerCase().includes("dos caminos");
       const locationLines = isBellasArtes
         ? [
             "📍 *Dirección (Sede Bellas Artes):* Galería de Arte Nacional, Bellas Artes, Caracas 1010",
@@ -584,12 +592,12 @@ export function CoachDashboard({
         "",
         `Hola *${recipientName}*, te confirmamos que la cita de evaluación para el aspirante ha sido programada:`,
         "",
-        `• *Aspirante:* ${citaApp.fullName}`,
-        `• *Código:* ${citaApp.trackingCode}`,
-        `• *Grupo:* ${citaCategory}`,
+        `• *Aspirante:* ${savedApp.fullName}`,
+        `• *Código:* ${savedApp.trackingCode}`,
+        `• *Grupo:* ${effectiveCategory}`,
         "• *Clase de Prueba:*",
-        `• *Fecha:* ${citaDate}`,
-        `• *Hora:* ${citaTime}`,
+        `• *Fecha:* ${effectiveDate}`,
+        `• *Hora:* ${effectiveTime}`,
         "",
         ...locationLines,
         "",
@@ -605,7 +613,7 @@ export function CoachDashboard({
       )}`;
 
       setLastCitaWa({
-        athleteName: citaApp.fullName,
+        athleteName: savedApp.fullName,
         phoneDisplay: rawPhone || "Sin teléfono registrado",
         waUrl,
         message: citaMessage,
@@ -2663,9 +2671,15 @@ export function CoachDashboard({
                         <button
                           type="button"
                           onClick={() => {
+                            const now = new Date();
+                            const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+                            const nowTimeStr = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
                             setCitaAppId(app.id);
-                            setCitaDate(app.appointmentDate ?? "");
-                            setCitaTime(app.appointmentTime ?? "");
+                            setCitaDate(app.appointmentDate || todayStr);
+                            setCitaTime(app.appointmentTime || nowTimeStr);
+                            setCitaCategory(
+                              app.assignedCategory || CHEER_CATEGORIES[0]
+                            );
                             setCitaFormId(
                               app.assignedFormId ?? state.forms[0]?.id ?? ""
                             );
