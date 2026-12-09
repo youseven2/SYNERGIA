@@ -12,6 +12,7 @@ import {
   CHEER_POSITIONS,
   CoachCarnetProfile,
   DebitCategory,
+  DropRequest,
   EvaluationActivity,
   EvaluationFormTemplate,
   RegistrationApplication,
@@ -160,10 +161,19 @@ export function CoachDashboard({
   // Evaluación state
   const [selectedEvalAppId, setSelectedEvalAppId] = useState<string>("");
   const [evalSearch, setEvalSearch] = useState("");
+  const [evalGroupFilter, setEvalGroupFilter] = useState<string>("TODAS");
   const [evalFormId, setEvalFormId] = useState<string>("");
   const [evalItems, setEvalItems] = useState<ActivityScore[]>([]);
   const [evalNotes, setEvalNotes] = useState("");
   const [evalSavedMsg, setEvalSavedMsg] = useState<string | null>(null);
+  const [deleteEvalTarget, setDeleteEvalTarget] = useState<{
+    appId: string;
+    evalIndex: number;
+    formName: string;
+    evaluatedAt: string;
+  } | null>(null);
+  const [deleteEvalPassword, setDeleteEvalPassword] = useState("");
+  const [deleteEvalError, setDeleteEvalError] = useState<string | null>(null);
 
   // Perfil Atleta view state
   const [selectedAthleteId, setSelectedAthleteId] = useState<string | null>(
@@ -380,6 +390,108 @@ export function CoachDashboard({
       `Carnet de entrenador configurado para ${nextCarnet.fullName} (${nextCarnet.coachCode}).`
     );
     setSelectedCoachCarnetId(nextCarnet.id);
+  }
+
+  function handleDeleteCoachCarnet(carnet: CoachCarnetProfile) {
+    const updatedList = (state.coachCarnets ?? []).filter(
+      (c) => c.id !== carnet.id
+    );
+    logAndCommit(
+      { ...state, coachCarnets: updatedList },
+      "ELIMINACION",
+      "Carnet de Entrenadores",
+      `Eliminación del carnet de entrenador ${carnet.fullName} (${carnet.coachCode}).`
+    );
+    if (selectedCoachCarnetId === carnet.id) {
+      setSelectedCoachCarnetId(null);
+    }
+  }
+
+  function handleConfirmDeleteEvaluation(e: FormEvent) {
+    e.preventDefault();
+    if (!deleteEvalTarget) return;
+    setDeleteEvalError(null);
+
+    if (
+      deleteEvalPassword.trim() !== (currentUser?.password ?? "").trim()
+    ) {
+      setDeleteEvalError(
+        t(
+          "Contraseña incorrecta. Ingresa tu clave de usuario para eliminar la prueba.",
+          "Incorrect password. Enter your user password to delete this test."
+        )
+      );
+      return;
+    }
+
+    const updatedApps = state.applications.map((app) => {
+      if (app.id !== deleteEvalTarget.appId) return app;
+      const history =
+        app.evaluationHistory && app.evaluationHistory.length > 0
+          ? [...app.evaluationHistory]
+          : app.evaluation
+          ? [app.evaluation]
+          : [];
+      const nextHistory = history.filter(
+        (_, idx) => idx !== deleteEvalTarget.evalIndex
+      );
+      const nextLatest = nextHistory[0] ?? undefined;
+      return {
+        ...app,
+        evaluation: nextLatest,
+        evaluationHistory: nextHistory,
+      };
+    });
+
+    logAndCommit(
+      { ...state, applications: updatedApps },
+      "ELIMINACION",
+      "Evaluación y PDF",
+      `Eliminación de prueba (${deleteEvalTarget.formName}) del historial por ${currentUser?.fullName ?? currentUser?.username}.`
+    );
+    setDeleteEvalTarget(null);
+    setDeleteEvalPassword("");
+    setDeleteEvalError(null);
+    setEvalSavedMsg(
+      t(
+        "Prueba eliminada correctamente del historial.",
+        "Test successfully removed from history."
+      )
+    );
+  }
+
+  function handleApproveDropAndDeleteAthlete(req: DropRequest) {
+    const nextAthletes = state.athletes.filter(
+      (a) => a.athleteId !== req.athleteId
+    );
+    const nextDropRequests = (state.dropRequests ?? []).map((d) =>
+      d.id === req.id ? { ...d, status: "procesada" as const } : d
+    );
+    logAndCommit(
+      {
+        ...state,
+        athletes: nextAthletes,
+        dropRequests: nextDropRequests,
+      },
+      "ELIMINACION",
+      "Perfil del Atleta",
+      `Eliminación definitiva del atleta ${req.athleteName} (${req.athleteId}) tras solicitud de baja.`
+    );
+    if (selectedAthleteId === req.athleteId) {
+      setSelectedAthleteId(null);
+    }
+  }
+
+  function handleDismissDropRequest(reqId: string) {
+    const nextDropRequests = (state.dropRequests ?? []).map((d) =>
+      d.id === reqId ? { ...d, status: "procesada" as const } : d
+    );
+    logAndCommit(
+      { ...state, dropRequests: nextDropRequests },
+      "MODIFICACION",
+      "Perfil del Atleta",
+      `Solicitud de baja ${reqId} marcada como procesada / descartada.`
+    );
   }
 
   function handleReplyZelleRequest(requestId: string) {
@@ -945,16 +1057,28 @@ export function CoachDashboard({
     (a) => a.id === selectedEvalAppId
   );
 
-  const filteredEvalApps = state.applications.filter(
-    (a) =>
-      a.status !== "formalizado" &&
-      a.fullName.toLowerCase().includes(evalSearch.toLowerCase())
-  );
+  const filteredEvalApps = state.applications.filter((a) => {
+    if (a.status === "formalizado") return false;
+    const matchesSearch = a.fullName
+      .toLowerCase()
+      .includes(evalSearch.toLowerCase());
+    if (!matchesSearch) return false;
+    if (evalGroupFilter === "TODAS") return true;
+    return (a.assignedCategory || "") === evalGroupFilter;
+  });
 
-  const filteredRegisteredForEval = state.athletes.filter(
-    (a) =>
+  const filteredRegisteredForEval = state.athletes.filter((a) => {
+    const matchesGroup =
+      evalGroupFilter === "TODAS" || a.category === evalGroupFilter;
+    if (!matchesGroup) return false;
+    return (
       a.fullName.toLowerCase().includes(evalSearch.toLowerCase()) ||
       a.athleteId.toLowerCase().includes(evalSearch.toLowerCase())
+    );
+  });
+
+  const pendingDropRequests = (state.dropRequests ?? []).filter(
+    (d) => d.status === "pendiente"
   );
 
   const selectedAthlete =
@@ -2174,6 +2298,7 @@ export function CoachDashboard({
               </div>
               <span className="shrink-0 rounded-lg bg-black/30 px-2 py-0.5 text-[11px] font-extrabold text-amber-200">
                 {state.systemUsers.length} · {state.athletes.length}
+                {pendingDropRequests.length > 0 ? ` · ${pendingDropRequests.length} baja` : ""}
               </span>
             </button>
 
@@ -2728,13 +2853,34 @@ export function CoachDashboard({
             <h2 className="text-lg font-bold text-white">
               Llamar Atleta a Prueba
             </h2>
-            <input
-              type="text"
-              value={evalSearch}
-              onChange={(e) => setEvalSearch(e.target.value)}
-              placeholder="Buscar nombre del atleta..."
-              className="w-full rounded-xl border border-white/15 bg-[#070B14] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
-            />
+            <div className="space-y-2.5">
+              <div>
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                  {t("Filtrar por Grupo", "Filter by Group")}
+                </label>
+                <select
+                  value={evalGroupFilter}
+                  onChange={(e) => setEvalGroupFilter(e.target.value)}
+                  className="w-full rounded-xl border border-white/15 bg-[#070B14] px-3.5 py-2.5 text-xs font-semibold text-white focus:border-emerald-400 focus:outline-none"
+                >
+                  <option value="TODAS">
+                    {t("Todos los grupos", "All groups")}
+                  </option>
+                  {CHEER_CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <input
+                type="text"
+                value={evalSearch}
+                onChange={(e) => setEvalSearch(e.target.value)}
+                placeholder="Buscar nombre del atleta..."
+                className="w-full rounded-xl border border-white/15 bg-[#070B14] px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
+              />
+            </div>
             <div className="space-y-4 max-h-[480px] overflow-y-auto pr-1">
               <div className="space-y-2">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
@@ -2745,7 +2891,12 @@ export function CoachDashboard({
                     No hay aspirantes pendientes por evaluar.
                   </p>
                 ) : (
-                  filteredEvalApps.map((app) => (
+                  filteredEvalApps.map((app) => {
+                    const hasEval = Boolean(
+                      app.evaluation ||
+                        (app.evaluationHistory && app.evaluationHistory.length > 0)
+                    );
+                    return (
                     <button
                       key={app.id}
                       type="button"
@@ -2756,14 +2907,33 @@ export function CoachDashboard({
                           : "border-white/10 bg-[#070B14]/60 hover:border-white/25"
                       }`}
                     >
-                      <p className="text-sm font-bold text-white">
-                        {app.fullName}
-                      </p>
-                      <p className="text-[11px] text-slate-400">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-sm font-bold text-white truncate">
+                          {app.fullName}
+                        </p>
+                        <span
+                          className={`shrink-0 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                            hasEval
+                              ? "border-emerald-400/40 bg-emerald-500/20 text-emerald-300"
+                              : "border-rose-400/40 bg-rose-500/20 text-rose-300"
+                          }`}
+                        >
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              hasEval ? "bg-emerald-400" : "bg-rose-400"
+                            }`}
+                          />
+                          {hasEval
+                            ? t("Evaluado", "Evaluated")
+                            : t("Sin prueba", "Not tested")}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-slate-400 mt-0.5">
                         {app.trackingCode} · {app.age} años
                       </p>
                     </button>
-                  ))
+                    );
+                  })
                 )}
               </div>
 
@@ -2786,6 +2956,16 @@ export function CoachDashboard({
                     const isSelected =
                       selectedEvalAppId === ath.applicationId ||
                       selectedEvalAppId === `APP-${ath.athleteId}`;
+                    const linkedApp = state.applications.find(
+                      (ap) =>
+                        ap.id === ath.applicationId ||
+                        ap.id === `APP-${ath.athleteId}`
+                    );
+                    const hasEval = Boolean(
+                      linkedApp?.evaluation ||
+                        (linkedApp?.evaluationHistory &&
+                          linkedApp.evaluationHistory.length > 0)
+                    );
                     return (
                       <button
                         key={ath.athleteId}
@@ -2801,12 +2981,25 @@ export function CoachDashboard({
                           <p className="text-sm font-bold text-white truncate">
                             {ath.fullName}
                           </p>
-                          <span className="shrink-0 rounded-full bg-purple-500/20 px-2 py-0.5 text-[10px] font-bold text-purple-200">
-                            {ath.athleteId}
+                          <span
+                            className={`shrink-0 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                              hasEval
+                                ? "border-emerald-400/40 bg-emerald-500/20 text-emerald-300"
+                                : "border-rose-400/40 bg-rose-500/20 text-rose-300"
+                            }`}
+                          >
+                            <span
+                              className={`h-1.5 w-1.5 rounded-full ${
+                                hasEval ? "bg-emerald-400" : "bg-rose-400"
+                              }`}
+                            />
+                            {hasEval
+                              ? t("Evaluado", "Evaluated")
+                              : t("Sin prueba", "Not tested")}
                           </span>
                         </div>
                         <p className="text-[11px] text-slate-400 truncate mt-0.5">
-                          {ath.category} · {ath.age} años
+                          {ath.athleteId} · {ath.category} · {ath.age} años
                         </p>
                       </button>
                     );
@@ -3033,18 +3226,36 @@ export function CoachDashboard({
                                 </p>
                               )}
                             </div>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                generateEvaluationPdf({
-                                  ...currentEvalApp,
-                                  evaluation: pastEval,
-                                })
-                              }
-                              className="shrink-0 rounded-lg border border-amber-400/40 bg-amber-400/15 px-3 py-1.5 text-[11px] font-bold text-amber-200 hover:bg-amber-400/25 cursor-pointer"
-                            >
-                              {t("Generar PDF", "Generate PDF")}
-                            </button>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  generateEvaluationPdf({
+                                    ...currentEvalApp,
+                                    evaluation: pastEval,
+                                  })
+                                }
+                                className="rounded-lg border border-amber-400/40 bg-amber-400/15 px-3 py-1.5 text-[11px] font-bold text-amber-200 hover:bg-amber-400/25 cursor-pointer"
+                              >
+                                {t("Generar PDF", "Generate PDF")}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDeleteEvalTarget({
+                                    appId: currentEvalApp.id,
+                                    evalIndex: idx,
+                                    formName: pastEval.formName,
+                                    evaluatedAt: pastEval.evaluatedAt,
+                                  });
+                                  setDeleteEvalPassword("");
+                                  setDeleteEvalError(null);
+                                }}
+                                className="rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-[11px] font-bold text-rose-200 hover:bg-rose-500/25 cursor-pointer"
+                              >
+                                {t("Eliminar", "Delete")}
+                              </button>
+                            </div>
                           </div>
                         ))}
                       </div>
@@ -3055,6 +3266,67 @@ export function CoachDashboard({
                 {evalSavedMsg && (
                   <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-200">
                     {evalSavedMsg}
+                  </div>
+                )}
+
+                {deleteEvalTarget && (
+                  <div
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+                    onClick={() => setDeleteEvalTarget(null)}
+                  >
+                    <form
+                      onSubmit={handleConfirmDeleteEvaluation}
+                      onClick={(e) => e.stopPropagation()}
+                      className="w-full max-w-md rounded-2xl border border-rose-500/40 bg-[#0D1322] p-6 space-y-4 shadow-2xl"
+                    >
+                      <div>
+                        <h3 className="text-lg font-extrabold text-white">
+                          {t("Eliminar Prueba Duplicada", "Delete Duplicate Test")}
+                        </h3>
+                        <p className="text-xs text-slate-400 mt-1">
+                          {t(
+                            `Ingresa tu clave de usuario para eliminar "${deleteEvalTarget.formName}" del historial.`,
+                            `Enter your user password to delete "${deleteEvalTarget.formName}" from history.`
+                          )}
+                        </p>
+                      </div>
+
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-200 mb-1">
+                          {t("Clave del usuario *", "User password *")}
+                        </label>
+                        <input
+                          type="password"
+                          required
+                          value={deleteEvalPassword}
+                          onChange={(e) => setDeleteEvalPassword(e.target.value)}
+                          placeholder="••••••••"
+                          className="w-full rounded-xl border border-white/15 bg-[#070B14] px-3.5 py-2.5 text-sm text-white focus:border-rose-400 focus:outline-none"
+                        />
+                      </div>
+
+                      {deleteEvalError && (
+                        <div className="rounded-xl border border-rose-500/35 bg-rose-500/15 p-3 text-xs text-rose-200">
+                          {deleteEvalError}
+                        </div>
+                      )}
+
+                      <div className="flex justify-end gap-2 pt-2">
+                        <button
+                          type="button"
+                          onClick={() => setDeleteEvalTarget(null)}
+                          className="rounded-xl border border-white/15 px-4 py-2 text-xs font-semibold text-slate-300 hover:bg-white/5 cursor-pointer"
+                        >
+                          {t("Cancelar", "Cancel")}
+                        </button>
+                        <button
+                          type="submit"
+                          className="rounded-xl bg-rose-500 px-4 py-2 text-xs font-extrabold text-white hover:bg-rose-400 cursor-pointer"
+                        >
+                          {t("Confirmar Eliminación", "Confirm Deletion")}
+                        </button>
+                      </div>
+                    </form>
                   </div>
                 )}
               </>
@@ -5146,6 +5418,80 @@ export function CoachDashboard({
               })}
             </div>
           </div>
+
+          {/* Solicitudes de Baja de Atletas */}
+          <div className="rounded-3xl border border-rose-500/30 bg-[#0D1322] p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-lg font-extrabold text-white">
+                  {t("Solicitudes de Baja de Atletas", "Athlete Drop Requests")}
+                </h3>
+                <p className="text-xs text-slate-400">
+                  {t(
+                    "Notificaciones enviadas por atletas que desean retirarse de la escuela. Solo el Administrador puede eliminar definitivamente al usuario.",
+                    "Notifications sent by athletes requesting withdrawal. Only an Administrator can permanently delete the user."
+                  )}
+                </p>
+              </div>
+              <span className="rounded-full border border-rose-400/40 bg-rose-500/15 px-3 py-1 text-xs font-bold text-rose-200">
+                {pendingDropRequests.length} {t("pendiente(s)", "pending")}
+              </span>
+            </div>
+
+            {pendingDropRequests.length === 0 ? (
+              <p className="text-xs text-slate-400">
+                {t(
+                  "No hay solicitudes de baja pendientes.",
+                  "No pending drop requests."
+                )}
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {pendingDropRequests.map((req) => (
+                  <div
+                    key={req.id}
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-rose-500/30 bg-[#070B14] p-4"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <p className="text-sm font-bold text-white truncate">
+                        {req.athleteName}{" "}
+                        <span className="font-mono text-xs text-rose-300">
+                          ({req.athleteId})
+                        </span>
+                      </p>
+                      <p className="text-xs text-slate-400">
+                        {req.category} · {new Date(req.requestedAt).toLocaleString("es-VE")}
+                      </p>
+                      {req.reason && (
+                        <p className="text-xs text-amber-200 italic">
+                          {t("Motivo:", "Reason:")} &ldquo;{req.reason}&rdquo;
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleApproveDropAndDeleteAthlete(req)}
+                        className="rounded-xl bg-rose-500 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-rose-400 cursor-pointer"
+                      >
+                        {t(
+                          "Eliminar Atleta Definitivamente",
+                          "Delete Athlete Permanently"
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDismissDropRequest(req.id)}
+                        className="rounded-xl border border-white/15 px-3 py-2 text-xs font-semibold text-slate-300 hover:bg-white/5 cursor-pointer"
+                      >
+                        {t("Descartar", "Dismiss")}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         </section>
       )}
 
@@ -6505,13 +6851,22 @@ export function CoachDashboard({
                             {c.roleTitle} · @{c.username} · {c.coachCode}
                           </p>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => loadCarnetToForm(c)}
-                          className="shrink-0 rounded-lg border border-cyan-400/40 bg-cyan-500/15 px-3 py-1.5 text-xs font-bold text-cyan-200 hover:bg-cyan-500/25 cursor-pointer"
-                        >
-                          Ver / Editar
-                        </button>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => loadCarnetToForm(c)}
+                            className="rounded-lg border border-cyan-400/40 bg-cyan-500/15 px-3 py-1.5 text-xs font-bold text-cyan-200 hover:bg-cyan-500/25 cursor-pointer"
+                          >
+                            Ver / Editar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteCoachCarnet(c)}
+                            className="rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-xs font-bold text-rose-200 hover:bg-rose-500/25 cursor-pointer"
+                          >
+                            Eliminar
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>

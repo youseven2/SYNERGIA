@@ -4,11 +4,13 @@ import { ChangeEvent, FormEvent, useEffect, useRef, useState } from "react";
 import {
   AthletePayment,
   AthleteProfile,
+  DropRequest,
   MaterialRequest,
   MaterialType,
   PaymentMethod,
   SynergiaState,
   ZelleRequest,
+  appendAuditLog,
   calculateAge,
   createRecordId,
   getAthletePaymentStatus,
@@ -167,9 +169,79 @@ export function AthletePortal({
   const [reqNotes, setReqNotes] = useState("");
   const [reqSuccess, setReqSuccess] = useState<string | null>(null);
 
+  // Solicitud de baja del atleta
+  const [dropModalOpen, setDropModalOpen] = useState(false);
+  const [dropPassword, setDropPassword] = useState("");
+  const [dropReason, setDropReason] = useState("");
+  const [dropError, setDropError] = useState<string | null>(null);
+  const [dropSentMsg, setDropSentMsg] = useState<string | null>(null);
+
   function commitState(next: SynergiaState) {
     saveSynergiaState(next);
     onStateChange(next);
+  }
+
+  function handleRequestAthleteDrop(e: FormEvent) {
+    e.preventDefault();
+    setDropError(null);
+    if (dropPassword.trim() !== athlete.password.trim()) {
+      setDropError(
+        t(
+          "Contraseña incorrecta. Ingresa tu clave de usuario para confirmar.",
+          "Incorrect password. Enter your user password to confirm."
+        )
+      );
+      return;
+    }
+
+    const existingPending = (state.dropRequests ?? []).some(
+      (d) => d.athleteId === athlete.athleteId && d.status === "pendiente"
+    );
+    if (existingPending) {
+      setDropModalOpen(false);
+      setDropSentMsg(
+        t(
+          "Ya existe una solicitud de baja pendiente enviada al Administrador.",
+          "A drop request is already pending review by the Administrator."
+        )
+      );
+      return;
+    }
+
+    const newReq: DropRequest = {
+      id: createRecordId("baja"),
+      athleteId: athlete.athleteId,
+      athleteName: athlete.fullName,
+      category: athlete.category,
+      reason: dropReason.trim() || undefined,
+      requestedAt: new Date().toISOString(),
+      status: "pendiente",
+    };
+
+    const nextState = appendAuditLog(
+      {
+        ...state,
+        dropRequests: [newReq, ...(state.dropRequests ?? [])],
+      },
+      {
+        actorUsername: athlete.username,
+        actorName: athlete.fullName,
+        actorRole: "Atleta (Estándar)",
+        action: "MODIFICACION",
+        module: "Perfil del Atleta",
+        detail: `Solicitud de baja enviada al Administrador (${athlete.athleteId}).`,
+      }
+    );
+    commitState(nextState);
+    setDropModalOpen(false);
+    setDropPassword("");
+    setDropReason("");
+    setDropSentMsg(
+      t(
+        "Solicitud de baja enviada al perfil Administrador. El administrador procederá con la eliminación definitiva de tu usuario.",
+        "Drop request sent to the Administrator profile. The administrator will proceed with permanent account removal."
+      )
+    );
   }
 
   useEffect(() => {
@@ -1677,6 +1749,125 @@ export function AthletePortal({
           </button>
         </div>
       </form>
+
+      {athlete.profileCompleted && (
+        <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <h3 className="text-sm font-bold text-rose-200">
+              {t("Retiro / Baja de la Escuela", "Withdraw from Academy")}
+            </h3>
+            <p className="text-xs text-slate-300">
+              {t(
+                "Si no deseas asistir más a la escuela, puedes solicitar la baja definitiva. Se enviará una notificación al Administrador.",
+                "If you no longer wish to attend the academy, you can request permanent withdrawal. A notification will be sent to the Administrator."
+              )}
+            </p>
+            {(dropSentMsg ||
+              (state.dropRequests ?? []).some(
+                (d) =>
+                  d.athleteId === athlete.athleteId && d.status === "pendiente"
+              )) && (
+              <p className="text-xs font-semibold text-amber-300 pt-1">
+                {dropSentMsg ??
+                  t(
+                    "Solicitud de baja enviada (pendiente de eliminación definitiva por el Administrador).",
+                    "Drop request sent (pending permanent deletion by Administrator)."
+                  )}
+              </p>
+            )}
+          </div>
+          {!(state.dropRequests ?? []).some(
+            (d) => d.athleteId === athlete.athleteId && d.status === "pendiente"
+          ) && (
+            <button
+              type="button"
+              onClick={() => {
+                setDropPassword("");
+                setDropReason("");
+                setDropError(null);
+                setDropModalOpen(true);
+              }}
+              className="shrink-0 rounded-xl border border-rose-400/50 bg-rose-500/20 px-4 py-2.5 text-xs font-extrabold text-rose-200 hover:bg-rose-500/30 cursor-pointer"
+            >
+              {t("Dar de Baja al Atleta", "Request Athlete Drop")}
+            </button>
+          )}
+        </div>
+      )}
+
+      {dropModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm"
+          onClick={() => setDropModalOpen(false)}
+        >
+          <form
+            onSubmit={handleRequestAthleteDrop}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl border border-rose-500/40 bg-[#0D1322] p-6 space-y-4 shadow-2xl"
+          >
+            <div>
+              <h3 className="text-lg font-extrabold text-white">
+                {t("Confirmar Solicitud de Baja", "Confirm Drop Request")}
+              </h3>
+              <p className="text-xs text-slate-400 mt-1">
+                {t(
+                  "Ingresa tu clave de usuario para notificar al Administrador y solicitar la eliminación definitiva de tu cuenta.",
+                  "Enter your user password to notify the Administrator and request permanent account deletion."
+                )}
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-200 mb-1">
+                {t("Motivo de retiro (opcional)", "Reason for leaving (optional)")}
+              </label>
+              <input
+                type="text"
+                value={dropReason}
+                onChange={(e) => setDropReason(e.target.value)}
+                placeholder={t("Ej. Cambio de residencia / horarios", "e.g. Moving / schedule")}
+                className="w-full rounded-xl border border-white/15 bg-[#070B14] px-3.5 py-2.5 text-sm text-white focus:border-rose-400 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-200 mb-1">
+                {t("Clave del usuario *", "User password *")}
+              </label>
+              <input
+                type="password"
+                required
+                value={dropPassword}
+                onChange={(e) => setDropPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full rounded-xl border border-white/15 bg-[#070B14] px-3.5 py-2.5 text-sm text-white focus:border-rose-400 focus:outline-none"
+              />
+            </div>
+
+            {dropError && (
+              <div className="rounded-xl border border-rose-500/35 bg-rose-500/15 p-3 text-xs text-rose-200">
+                {dropError}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDropModalOpen(false)}
+                className="rounded-xl border border-white/15 px-4 py-2 text-xs font-semibold text-slate-300 hover:bg-white/5 cursor-pointer"
+              >
+                {t("Cancelar", "Cancel")}
+              </button>
+              <button
+                type="submit"
+                className="rounded-xl bg-rose-500 px-4 py-2 text-xs font-extrabold text-white hover:bg-rose-400 cursor-pointer"
+              >
+                {t("Enviar Solicitud de Baja", "Send Drop Request")}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
         </>
       )}
 

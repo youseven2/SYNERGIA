@@ -124,6 +124,11 @@ function mergeConcurrentStates(
       incomingState.coachCarnets,
       "id"
     ),
+    dropRequests: mergeArrayByKey(
+      serverState.dropRequests,
+      incomingState.dropRequests,
+      "id"
+    ),
     auditLogs: mergedLogs,
   };
 }

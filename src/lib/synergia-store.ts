@@ -309,6 +309,16 @@ export interface CoachCarnetProfile {
   createdAt: string;
 }
 
+export interface DropRequest {
+  id: string;
+  athleteId: string;
+  athleteName: string;
+  category: string;
+  reason?: string;
+  requestedAt: string;
+  status: "pendiente" | "procesada";
+}
+
 export interface GroupFeeConfig {
   monthlyFee: number;
   enrollmentFee: number;
@@ -335,6 +345,7 @@ export interface SynergiaState {
   specialCharges?: SpecialCharge[];
   zelleRequests?: ZelleRequest[];
   coachCarnets?: CoachCarnetProfile[];
+  dropRequests?: DropRequest[];
   _updatedAt?: number;
   _version?: number;
 }
@@ -662,6 +673,9 @@ export function loadSynergiaState(): SynergiaState {
       coachCarnets: Array.isArray(parsed.coachCarnets)
         ? parsed.coachCarnets
         : [],
+      dropRequests: Array.isArray(parsed.dropRequests)
+        ? parsed.dropRequests
+        : [],
       _updatedAt:
         typeof parsed._updatedAt === "number" ? parsed._updatedAt : undefined,
       _version:
@@ -974,6 +988,9 @@ function normalizeServerState(
     coachCarnets: Array.isArray(serverState.coachCarnets)
       ? serverState.coachCarnets
       : fallback.coachCarnets ?? [],
+    dropRequests: Array.isArray(serverState.dropRequests)
+      ? serverState.dropRequests
+      : fallback.dropRequests ?? [],
   };
 }
 
