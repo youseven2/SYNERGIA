@@ -312,7 +312,7 @@ export default function SistemaPage() {
     setLoginError(null);
     setLoginSuccess(null);
 
-    const cleanUser = username.trim().toLowerCase();
+    const cleanUser = username.trim().replace(/^@/, "").toLowerCase();
     const cleanPass = password.trim();
     if (!cleanUser || !cleanPass) {
       setLoginError(
@@ -324,7 +324,7 @@ export default function SistemaPage() {
       return;
     }
 
-    const freshState = await syncSynergiaStateFromServer();
+    const freshState = await syncSynergiaStateFromServer(true);
     setState(freshState);
 
     // 1. Detectar automáticamente si corresponde a Entrenador / Administrador
@@ -355,11 +355,13 @@ export default function SistemaPage() {
     }
 
     // 2. Detectar automáticamente si corresponde a un Atleta formalizado
-    const foundAthlete = freshState.athletes.find(
-      (a) =>
-        a.username.trim().toLowerCase() === cleanUser &&
-        a.password.trim() === cleanPass
-    );
+    const foundAthlete = freshState.athletes.find((a) => {
+      const u = (a.username || "").trim().toLowerCase();
+      const id = (a.athleteId || "").trim().toLowerCase();
+      const doc = (a.documentId || "").trim().toLowerCase();
+      const pass = (a.password || "123456").trim();
+      return (u === cleanUser || id === cleanUser || (doc && doc === cleanUser)) && pass === cleanPass;
+    });
     if (foundAthlete) {
       const loggedState = appendAuditLog(freshState, {
         actorUsername: foundAthlete.username,

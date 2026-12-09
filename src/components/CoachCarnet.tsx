@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { CoachCarnetProfile } from "@/lib/synergia-store";
+import { FELIX_SIGNATURE_PNG } from "@/lib/pdf-signatures";
 import { useI18n } from "@/components/I18nContext";
 
 function CoachCarnetPattern({ variant }: { variant: "front" | "back" }) {
@@ -180,6 +181,20 @@ export function CoachCarnet({ coach }: { coach: CoachCarnetProfile }) {
             <p className="text-[9px] leading-snug text-slate-600">
               Este carnet es personal e intransferible y acredita al portador como miembro del cuerpo técnico de SYNERGIA ALL STARS.
             </p>
+
+            <div className="mx-auto w-36 pt-0.5">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={FELIX_SIGNATURE_PNG}
+                alt="Firma Félix Orta"
+                className="mx-auto h-7 w-auto object-contain"
+              />
+              <div className="border-t border-slate-400 pt-0.5">
+                <p className="text-[8.5px] font-extrabold uppercase tracking-wider text-slate-900">
+                  Félix Orta · Subdirector
+                </p>
+              </div>
+            </div>
           </div>
 
           <div className="relative z-10 bg-[#7E3D97] px-4 py-2 text-center">

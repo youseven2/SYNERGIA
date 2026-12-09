@@ -996,6 +996,28 @@ function normalizeServerState(
   };
 }
 
+function compactStateForUpload(state: SynergiaState): SynergiaState {
+  const stripHeavy = (val?: string) =>
+    val && val.length > 80_000 ? undefined : val;
+  return {
+    ...state,
+    athletes: state.athletes.map((a) => ({
+      ...a,
+      athleteIdDocDataUrl: stripHeavy(a.athleteIdDocDataUrl),
+      repIdDocDataUrl: stripHeavy(a.repIdDocDataUrl),
+      photoDataUrl: a.photoDataUrl.length > 80_000 ? "" : a.photoDataUrl,
+    })),
+    payments: state.payments.map((p) => ({
+      ...p,
+      cashPhotoDataUrl: stripHeavy(p.cashPhotoDataUrl),
+    })),
+    events: state.events.map((ev) => ({
+      ...ev,
+      flyerDataUrl: stripHeavy(ev.flyerDataUrl),
+    })),
+  };
+}
+
 export function saveSynergiaState(state: SynergiaState): void {
   if (typeof window === "undefined") return;
   const normalizedAthletes = state.athletes.map((a) => ({
@@ -1015,12 +1037,22 @@ export function saveSynergiaState(state: SynergiaState): void {
   pendingSaveCount += 1;
   writeQueue = writeQueue.then(async () => {
     try {
-      const res = await fetch("/api/state", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        cache: "no-store",
-        body: JSON.stringify({ state: stamped, baseVersion }),
-      });
+      const postPayload = async (payloadState: SynergiaState) =>
+        fetch("/api/state", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          cache: "no-store",
+          keepalive: true,
+          body: JSON.stringify({ state: payloadState, baseVersion }),
+        });
+
+      let res = await postPayload(stamped);
+      if (res.status === 413) {
+        res = await postPayload(compactStateForUpload(stamped));
+      } else if (!res.ok) {
+        res = await postPayload(stamped);
+      }
+
       if (res.ok) {
         const data = (await res.json()) as {
           ok?: boolean;
@@ -1043,13 +1075,17 @@ export function saveSynergiaState(state: SynergiaState): void {
   });
 }
 
-export async function syncSynergiaStateFromServer(): Promise<SynergiaState> {
+export async function syncSynergiaStateFromServer(
+  forceFull = false
+): Promise<SynergiaState> {
   const local = loadSynergiaState();
   if (typeof window === "undefined") return local;
-  if (pendingSaveCount > 0) return local;
+  if (!forceFull && pendingSaveCount > 0) return local;
   try {
     const query =
-      lastKnownServerVersion > 0 ? `?version=${lastKnownServerVersion}` : "";
+      !forceFull && lastKnownServerVersion > 0
+        ? `?version=${lastKnownServerVersion}`
+        : "";
     const res = await fetch(`/api/state${query}`, { cache: "no-store" });
     if (!res.ok) return local;
     const data = (await res.json()) as {

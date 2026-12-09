@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { AthleteProfile } from "@/lib/synergia-store";
+import { FELIX_SIGNATURE_PNG } from "@/lib/pdf-signatures";
 import { useI18n } from "@/components/I18nContext";
 
 function CarnetBackgroundPattern({ variant }: { variant: "front" | "back" }) {
@@ -303,22 +304,16 @@ export function AthleteCarnet({ athlete }: { athlete: AthleteProfile }) {
               Este carnet es personal e intransferible y acredita al atleta como
               miembro activo de SYNERGIA ALL STARS.
             </p>
-            <div className="mx-auto w-36 print:w-24 pt-0.5">
-              <svg
-                viewBox="0 0 160 36"
-                className="mx-auto h-5 print:h-3.5 w-20 text-[#008C7E]"
-                fill="none"
-              >
-                <path
-                  d="M12 24 C25 6, 42 28, 58 12 C70 2, 76 30, 92 16 C104 6, 118 22, 146 10"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                />
-              </svg>
+            <div className="mx-auto w-40 print:w-28 pt-0.5">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={FELIX_SIGNATURE_PNG}
+                alt="Firma Félix Orta"
+                className="mx-auto h-7 print:h-5 w-auto object-contain"
+              />
               <div className="border-t border-slate-400 pt-0.5">
                 <p className="text-[9px] print:text-[6.5px] font-extrabold uppercase tracking-wider text-slate-900">
-                  Representante Legal
+                  Félix Orta · Subdirector
                 </p>
                 <p className="text-[8px] print:text-[6px] font-bold text-[#7E3D97]">
                   Academia SYNERGIA ALL STARS
