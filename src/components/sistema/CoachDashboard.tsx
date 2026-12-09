@@ -577,6 +577,8 @@ export function CoachDashboard({
           ];
 
       const citaMessage = [
+        "https://youtube.com/shorts/QaAYWWLlXOw?si=BdLdTPypbeTTvzHi",
+        "",
         "🌟 *SYNERGIA ALL STARS* 🌟",
         "_Escuela Deportiva Exclusiva de Porrismo (Cheerleading)_",
         "",
@@ -585,14 +587,15 @@ export function CoachDashboard({
         `• *Aspirante:* ${citaApp.fullName}`,
         `• *Código:* ${citaApp.trackingCode}`,
         `• *Grupo:* ${citaCategory}`,
-        `• *Día de presentación:* ${citaDate}`,
+        "• *Clase de Prueba:*",
+        `• *Fecha:* ${citaDate}`,
         `• *Hora:* ${citaTime}`,
         "",
         ...locationLines,
         "",
         "📞 *Contacto:* Dir. Felix (+58 414-3311099) | Dir. Daniela (+58 424-1535062)",
         "",
-        "👕 Por favor asistir 10 minutos antes con ropa deportiva cómoda, calzado deportivo e hidratación.",
+        "👕 Por favor asistir 10 minutos antes con ropa deportiva cómoda, cabello recogido e hidratación.",
         "",
         "¡Te esperamos en SYNERGIA ALL STARS! 💪✨",
       ].join("\n");
