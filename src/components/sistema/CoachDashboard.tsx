@@ -1064,7 +1064,8 @@ export function CoachDashboard({
       .includes(evalSearch.toLowerCase());
     if (!matchesSearch) return false;
     if (evalGroupFilter === "TODAS") return true;
-    return (a.assignedCategory || "") === evalGroupFilter;
+    const appGroup = a.assignedCategory || a.evaluation?.category || "";
+    return appGroup === evalGroupFilter;
   });
 
   const filteredRegisteredForEval = state.athletes.filter((a) => {
@@ -2866,7 +2867,12 @@ export function CoachDashboard({
                   <option value="TODAS">
                     {t("Todos los grupos", "All groups")}
                   </option>
-                  {CHEER_CATEGORIES.map((cat) => (
+                  {Array.from(
+                    new Set([
+                      ...CHEER_CATEGORIES,
+                      ...state.athletes.map((a) => a.category).filter(Boolean),
+                    ])
+                  ).map((cat) => (
                     <option key={cat} value={cat}>
                       {cat}
                     </option>
