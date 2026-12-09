@@ -4,8 +4,8 @@ import { useState, FormEvent, useMemo } from "react";
 import Link from "next/link";
 import {
   calculateAge,
-  loadSynergiaState,
   saveSynergiaState,
+  syncSynergiaStateFromServer,
   RegistrationApplication,
 } from "@/lib/synergia-store";
 
@@ -45,7 +45,7 @@ export function InscripcionForm() {
   // Si es menor de 9 años, usa automáticamente la cédula del representante
   const effectiveAthleteDocumentId = isUnderNine ? repDocumentId : documentId;
 
-  function handleSubmit(e: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (age === null) return;
 
@@ -74,7 +74,7 @@ export function InscripcionForm() {
       status: "nuevo",
     };
 
-    const state = loadSynergiaState();
+    const state = await syncSynergiaStateFromServer();
     saveSynergiaState({
       ...state,
       applications: [newApp, ...state.applications],

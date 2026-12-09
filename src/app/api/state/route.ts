@@ -2,8 +2,132 @@ import { NextRequest, NextResponse } from "next/server";
 import { promises as fs } from "fs";
 import path from "path";
 
+export const dynamic = "force-dynamic";
+
 declare global {
-  var __synergiaServerState: unknown;
+  var __synergiaServerState: Record<string, unknown> | undefined;
+  var __synergiaWriteLock: Promise<void> | undefined;
+}
+
+const NO_CACHE_HEADERS = {
+  "Cache-Control": "no-store, no-cache, must-revalidate, proxy-revalidate",
+  Pragma: "no-cache",
+  Expires: "0",
+};
+
+function withWriteLock<T>(fn: () => Promise<T>): Promise<T> {
+  const prev = globalThis.__synergiaWriteLock ?? Promise.resolve();
+  let release!: () => void;
+  const next = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  globalThis.__synergiaWriteLock = prev.then(() => next);
+  return prev.then(async () => {
+    try {
+      return await fn();
+    } finally {
+      release();
+    }
+  });
+}
+
+function mergeArrayByKey(
+  serverArr: unknown,
+  incomingArr: unknown,
+  keyField: string
+): unknown[] {
+  const sList = Array.isArray(serverArr) ? serverArr : [];
+  const iList = Array.isArray(incomingArr) ? incomingArr : [];
+  const map = new Map<string, unknown>();
+  for (const item of sList) {
+    if (item && typeof item === "object" && keyField in item) {
+      map.set(String((item as Record<string, unknown>)[keyField]).toLowerCase(), item);
+    }
+  }
+  for (const item of iList) {
+    if (item && typeof item === "object" && keyField in item) {
+      map.set(String((item as Record<string, unknown>)[keyField]).toLowerCase(), item);
+    }
+  }
+  return Array.from(map.values());
+}
+
+function mergeConcurrentStates(
+  serverState: Record<string, unknown>,
+  incomingState: Record<string, unknown>
+): Record<string, unknown> {
+  const mergedLogs = mergeArrayByKey(
+    serverState.auditLogs,
+    incomingState.auditLogs,
+    "id"
+  )
+    .sort((a, b) => {
+      const ta = String((a as Record<string, unknown>).timestamp ?? "");
+      const tb = String((b as Record<string, unknown>).timestamp ?? "");
+      return tb.localeCompare(ta);
+    })
+    .slice(0, 500);
+
+  return {
+    ...serverState,
+    ...incomingState,
+    groupFees: {
+      ...((serverState.groupFees as Record<string, unknown>) ?? {}),
+      ...((incomingState.groupFees as Record<string, unknown>) ?? {}),
+    },
+    applications: mergeArrayByKey(serverState.applications, incomingState.applications, "id"),
+    forms: mergeArrayByKey(serverState.forms, incomingState.forms, "id"),
+    athletes: mergeArrayByKey(serverState.athletes, incomingState.athletes, "athleteId"),
+    systemUsers: mergeArrayByKey(serverState.systemUsers, incomingState.systemUsers, "username"),
+    payments: mergeArrayByKey(serverState.payments, incomingState.payments, "id"),
+    paymentNotifications: mergeArrayByKey(
+      serverState.paymentNotifications,
+      incomingState.paymentNotifications,
+      "id"
+    ),
+    materialRequests: mergeArrayByKey(
+      serverState.materialRequests,
+      incomingState.materialRequests,
+      "id"
+    ),
+    events: mergeArrayByKey(serverState.events, incomingState.events, "id"),
+    eventNotifications: mergeArrayByKey(
+      serverState.eventNotifications,
+      incomingState.eventNotifications,
+      "id"
+    ),
+    attendanceRecords: mergeArrayByKey(
+      serverState.attendanceRecords,
+      incomingState.attendanceRecords,
+      "id"
+    ),
+    specialCredits: mergeArrayByKey(
+      serverState.specialCredits,
+      incomingState.specialCredits,
+      "id"
+    ),
+    debitExpenses: mergeArrayByKey(
+      serverState.debitExpenses,
+      incomingState.debitExpenses,
+      "id"
+    ),
+    specialCharges: mergeArrayByKey(
+      serverState.specialCharges,
+      incomingState.specialCharges,
+      "id"
+    ),
+    zelleRequests: mergeArrayByKey(
+      serverState.zelleRequests,
+      incomingState.zelleRequests,
+      "id"
+    ),
+    coachCarnets: mergeArrayByKey(
+      serverState.coachCarnets,
+      incomingState.coachCarnets,
+      "id"
+    ),
+    auditLogs: mergedLogs,
+  };
 }
 
 async function getStoreFilePath(): Promise<string> {
@@ -16,14 +140,14 @@ async function getStoreFilePath(): Promise<string> {
   }
 }
 
-async function readStoredState(): Promise<unknown | null> {
+async function readStoredState(): Promise<Record<string, unknown> | null> {
   if (globalThis.__synergiaServerState) {
     return globalThis.__synergiaServerState;
   }
   try {
     const filePath = await getStoreFilePath();
     const raw = await fs.readFile(filePath, "utf8");
-    const parsed = JSON.parse(raw);
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
     globalThis.__synergiaServerState = parsed;
     return parsed;
   } catch {
@@ -31,7 +155,7 @@ async function readStoredState(): Promise<unknown | null> {
   }
 }
 
-async function writeStoredState(data: unknown): Promise<void> {
+async function writeStoredState(data: Record<string, unknown>): Promise<void> {
   globalThis.__synergiaServerState = data;
   try {
     const filePath = await getStoreFilePath();
@@ -41,9 +165,25 @@ async function writeStoredState(data: unknown): Promise<void> {
   }
 }
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   const state = await readStoredState();
-  return NextResponse.json({ state });
+  const clientVersionParam = req.nextUrl.searchParams.get("version");
+  const serverVersion =
+    state && typeof state._version === "number" ? state._version : 0;
+
+  if (
+    state &&
+    clientVersionParam !== null &&
+    Number(clientVersionParam) === serverVersion &&
+    serverVersion > 0
+  ) {
+    return NextResponse.json(
+      { unchanged: true, version: serverVersion },
+      { headers: NO_CACHE_HEADERS }
+    );
+  }
+
+  return NextResponse.json({ state }, { headers: NO_CACHE_HEADERS });
 }
 
 export async function POST(req: NextRequest) {
@@ -52,9 +192,42 @@ export async function POST(req: NextRequest) {
     if (!body || typeof body !== "object") {
       return NextResponse.json({ ok: false }, { status: 400 });
     }
-    const nextState = "state" in body ? body.state : body;
-    await writeStoredState(nextState);
-    return NextResponse.json({ ok: true });
+    const rawState = ("state" in body ? body.state : body) as Record<
+      string,
+      unknown
+    >;
+    if (!rawState || typeof rawState !== "object") {
+      return NextResponse.json({ ok: false }, { status: 400 });
+    }
+    const baseVersion =
+      typeof body.baseVersion === "number" ? body.baseVersion : undefined;
+
+    const savedState = await withWriteLock(async () => {
+      const current = await readStoredState();
+      const currentVersion =
+        current && typeof current._version === "number" ? current._version : 0;
+
+      const resolved =
+        current &&
+        currentVersion > 0 &&
+        baseVersion !== undefined &&
+        baseVersion < currentVersion
+          ? mergeConcurrentStates(current, rawState)
+          : rawState;
+
+      const stamped: Record<string, unknown> = {
+        ...resolved,
+        _version: currentVersion + 1,
+        _updatedAt: Date.now(),
+      };
+      await writeStoredState(stamped);
+      return stamped;
+    });
+
+    return NextResponse.json(
+      { ok: true, state: savedState },
+      { headers: NO_CACHE_HEADERS }
+    );
   } catch {
     return NextResponse.json({ ok: false }, { status: 400 });
   }

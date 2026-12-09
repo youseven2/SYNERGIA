@@ -336,6 +336,7 @@ export interface SynergiaState {
   zelleRequests?: ZelleRequest[];
   coachCarnets?: CoachCarnetProfile[];
   _updatedAt?: number;
+  _version?: number;
 }
 
 export const DEFAULT_EVENTS: SynergiaEvent[] = [
@@ -661,7 +662,14 @@ export function loadSynergiaState(): SynergiaState {
       coachCarnets: Array.isArray(parsed.coachCarnets)
         ? parsed.coachCarnets
         : [],
+      _updatedAt:
+        typeof parsed._updatedAt === "number" ? parsed._updatedAt : undefined,
+      _version:
+        typeof parsed._version === "number" ? parsed._version : undefined,
     };
+    if (typeof merged._version === "number" && merged._version > lastKnownServerVersion) {
+      lastKnownServerVersion = merged._version;
+    }
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
     return merged;
   } catch {
@@ -854,122 +862,202 @@ export function syncScheduledPaymentReminders(
   };
 }
 
+let lastKnownServerVersion = 0;
+let pendingSaveCount = 0;
+let writeQueue: Promise<void> = Promise.resolve();
+const stateListeners = new Set<(state: SynergiaState) => void>();
+
+export function subscribeSynergiaState(
+  listener: (state: SynergiaState) => void
+): () => void {
+  stateListeners.add(listener);
+  return () => {
+    stateListeners.delete(listener);
+  };
+}
+
+function notifyStateListeners(nextState: SynergiaState): void {
+  stateListeners.forEach((listener) => {
+    try {
+      listener(nextState);
+    } catch {
+      // ignore listener errors
+    }
+  });
+}
+
+function normalizeServerState(
+  serverState: Partial<SynergiaState>,
+  fallback: SynergiaState
+): SynergiaState {
+  const serverTime =
+    typeof serverState._updatedAt === "number"
+      ? serverState._updatedAt
+      : fallback._updatedAt;
+  const serverVersion =
+    typeof serverState._version === "number"
+      ? serverState._version
+      : fallback._version;
+
+  return {
+    ...fallback,
+    ...serverState,
+    _updatedAt: serverTime,
+    _version: serverVersion,
+    monthlyFee:
+      typeof serverState.monthlyFee === "number" && serverState.monthlyFee > 0
+        ? serverState.monthlyFee
+        : fallback.monthlyFee,
+    enrollmentFee:
+      typeof serverState.enrollmentFee === "number" && serverState.enrollmentFee > 0
+        ? serverState.enrollmentFee
+        : fallback.enrollmentFee ?? 30,
+    groupFees:
+      serverState.groupFees && typeof serverState.groupFees === "object"
+        ? serverState.groupFees
+        : fallback.groupFees ?? {},
+    allowMonthlyAbono:
+      typeof serverState.allowMonthlyAbono === "boolean"
+        ? serverState.allowMonthlyAbono
+        : fallback.allowMonthlyAbono ?? true,
+    forms:
+      Array.isArray(serverState.forms) && serverState.forms.length > 0
+        ? serverState.forms
+        : fallback.forms,
+    systemUsers: mergeSystemUsers(
+      Array.isArray(serverState.systemUsers)
+        ? serverState.systemUsers
+        : fallback.systemUsers
+    ),
+    athletes: Array.isArray(serverState.athletes)
+      ? serverState.athletes.map((a) => ({
+          ...a,
+          fullName: (a.fullName || "").trim().toUpperCase(),
+        }))
+      : fallback.athletes,
+    applications: Array.isArray(serverState.applications)
+      ? serverState.applications
+      : fallback.applications,
+    payments: Array.isArray(serverState.payments)
+      ? serverState.payments
+      : fallback.payments,
+    paymentNotifications: Array.isArray(serverState.paymentNotifications)
+      ? serverState.paymentNotifications
+      : fallback.paymentNotifications,
+    materialRequests: Array.isArray(serverState.materialRequests)
+      ? serverState.materialRequests
+      : fallback.materialRequests,
+    events: Array.isArray(serverState.events)
+      ? serverState.events
+      : fallback.events,
+    eventNotifications: Array.isArray(serverState.eventNotifications)
+      ? serverState.eventNotifications
+      : fallback.eventNotifications,
+    attendanceRecords: Array.isArray(serverState.attendanceRecords)
+      ? serverState.attendanceRecords
+      : fallback.attendanceRecords,
+    auditLogs: Array.isArray(serverState.auditLogs)
+      ? serverState.auditLogs
+      : fallback.auditLogs,
+    specialCredits: Array.isArray(serverState.specialCredits)
+      ? serverState.specialCredits
+      : fallback.specialCredits ?? [],
+    debitExpenses: Array.isArray(serverState.debitExpenses)
+      ? serverState.debitExpenses
+      : fallback.debitExpenses ?? [],
+    specialCharges: Array.isArray(serverState.specialCharges)
+      ? serverState.specialCharges
+      : fallback.specialCharges ?? [],
+    zelleRequests: Array.isArray(serverState.zelleRequests)
+      ? serverState.zelleRequests
+      : fallback.zelleRequests ?? [],
+    coachCarnets: Array.isArray(serverState.coachCarnets)
+      ? serverState.coachCarnets
+      : fallback.coachCarnets ?? [],
+  };
+}
+
 export function saveSynergiaState(state: SynergiaState): void {
   if (typeof window === "undefined") return;
   const normalizedAthletes = state.athletes.map((a) => ({
     ...a,
     fullName: (a.fullName || "").trim().toUpperCase(),
   }));
+  const baseVersion =
+    typeof state._version === "number" ? state._version : lastKnownServerVersion;
   const stamped: SynergiaState = {
     ...state,
     athletes: normalizedAthletes,
     _updatedAt: Date.now(),
+    _version: baseVersion,
   };
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(stamped));
-  fetch("/api/state", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ state: stamped }),
-  }).catch(() => {});
+
+  pendingSaveCount += 1;
+  writeQueue = writeQueue.then(async () => {
+    try {
+      const res = await fetch("/api/state", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ state: stamped, baseVersion }),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as {
+          ok?: boolean;
+          state?: Partial<SynergiaState>;
+        };
+        if (data?.state) {
+          const authoritative = normalizeServerState(data.state, stamped);
+          if (typeof authoritative._version === "number") {
+            lastKnownServerVersion = authoritative._version;
+          }
+          window.localStorage.setItem(STORAGE_KEY, JSON.stringify(authoritative));
+          notifyStateListeners(authoritative);
+        }
+      }
+    } catch {
+      // ignore network error; localStorage retains optimistic copy
+    } finally {
+      pendingSaveCount = Math.max(0, pendingSaveCount - 1);
+    }
+  });
 }
 
 export async function syncSynergiaStateFromServer(): Promise<SynergiaState> {
   const local = loadSynergiaState();
   if (typeof window === "undefined") return local;
+  if (pendingSaveCount > 0) return local;
   try {
-    const res = await fetch("/api/state", { cache: "no-store" });
+    const query =
+      lastKnownServerVersion > 0 ? `?version=${lastKnownServerVersion}` : "";
+    const res = await fetch(`/api/state${query}`, { cache: "no-store" });
     if (!res.ok) return local;
-    const data = (await res.json()) as { state?: Partial<SynergiaState> | null };
+    const data = (await res.json()) as {
+      unchanged?: boolean;
+      version?: number;
+      state?: Partial<SynergiaState> | null;
+    };
+    if (data?.unchanged) {
+      return local;
+    }
     if (!data?.state) {
-      if (local.athletes.length > 0 || local.applications.length > 0) {
+      if (
+        local.athletes.length > 0 ||
+        local.applications.length > 0 ||
+        local.payments.length > 0
+      ) {
         saveSynergiaState(local);
       }
       return local;
     }
-    const serverState = data.state;
-    const localTime = local._updatedAt ?? 0;
-    const serverTime = typeof serverState._updatedAt === "number" ? serverState._updatedAt : 0;
-
-    if (localTime > serverTime && (local.athletes.length > 0 || local.materialRequests.length > 0 || local.payments.length > 0)) {
-      saveSynergiaState(local);
-      return local;
+    if (pendingSaveCount > 0) {
+      return loadSynergiaState();
     }
-
-    const merged: SynergiaState = {
-      ...local,
-      ...serverState,
-      _updatedAt: serverTime || localTime,
-      monthlyFee:
-        typeof serverState.monthlyFee === "number" && serverState.monthlyFee > 0
-          ? serverState.monthlyFee
-          : local.monthlyFee,
-      enrollmentFee:
-        typeof serverState.enrollmentFee === "number" && serverState.enrollmentFee > 0
-          ? serverState.enrollmentFee
-          : local.enrollmentFee ?? 30,
-      groupFees:
-        serverState.groupFees && typeof serverState.groupFees === "object"
-          ? serverState.groupFees
-          : local.groupFees ?? {},
-      allowMonthlyAbono:
-        typeof serverState.allowMonthlyAbono === "boolean"
-          ? serverState.allowMonthlyAbono
-          : local.allowMonthlyAbono ?? true,
-      forms:
-        Array.isArray(serverState.forms) && serverState.forms.length > 0
-          ? serverState.forms
-          : local.forms,
-      systemUsers: mergeSystemUsers(
-        Array.isArray(serverState.systemUsers)
-          ? serverState.systemUsers
-          : local.systemUsers
-      ),
-      athletes: Array.isArray(serverState.athletes)
-        ? serverState.athletes.map((a) => ({
-            ...a,
-            fullName: (a.fullName || "").trim().toUpperCase(),
-          }))
-        : local.athletes,
-      applications: Array.isArray(serverState.applications)
-        ? serverState.applications
-        : local.applications,
-      payments: Array.isArray(serverState.payments)
-        ? serverState.payments
-        : local.payments,
-      paymentNotifications: Array.isArray(serverState.paymentNotifications)
-        ? serverState.paymentNotifications
-        : local.paymentNotifications,
-      materialRequests: Array.isArray(serverState.materialRequests)
-        ? serverState.materialRequests
-        : local.materialRequests,
-      events: Array.isArray(serverState.events)
-        ? serverState.events
-        : local.events,
-      eventNotifications: Array.isArray(serverState.eventNotifications)
-        ? serverState.eventNotifications
-        : local.eventNotifications,
-      attendanceRecords: Array.isArray(serverState.attendanceRecords)
-        ? serverState.attendanceRecords
-        : local.attendanceRecords,
-      auditLogs: Array.isArray(serverState.auditLogs)
-        ? serverState.auditLogs
-        : local.auditLogs,
-      specialCredits: Array.isArray(serverState.specialCredits)
-        ? serverState.specialCredits
-        : local.specialCredits ?? [],
-      debitExpenses: Array.isArray(serverState.debitExpenses)
-        ? serverState.debitExpenses
-        : local.debitExpenses ?? [],
-      specialCharges: Array.isArray(serverState.specialCharges)
-        ? serverState.specialCharges
-        : local.specialCharges ?? [],
-      zelleRequests: Array.isArray(serverState.zelleRequests)
-        ? serverState.zelleRequests
-        : local.zelleRequests ?? [],
-      coachCarnets: Array.isArray(serverState.coachCarnets)
-        ? serverState.coachCarnets
-        : local.coachCarnets ?? [],
-    };
+    const merged = normalizeServerState(data.state, local);
+    if (typeof merged._version === "number") {
+      lastKnownServerVersion = merged._version;
+    }
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
     return merged;
   } catch {
