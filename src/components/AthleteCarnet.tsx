@@ -304,12 +304,12 @@ export function AthleteCarnet({ athlete }: { athlete: AthleteProfile }) {
               Este carnet es personal e intransferible y acredita al atleta como
               miembro activo de SYNERGIA ALL STARS.
             </p>
-            <div className="mx-auto w-40 print:w-28 pt-0.5">
+            <div className="mx-auto w-52 print:w-36 pt-0.5">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={FELIX_SIGNATURE_PNG}
                 alt="Firma Félix Orta"
-                className="mx-auto h-7 print:h-5 w-auto object-contain"
+                className="relative z-10 mx-auto -mb-2.5 h-14 print:h-10 w-auto object-contain"
               />
               <div className="border-t border-slate-400 pt-0.5">
                 <p className="text-[9px] print:text-[6.5px] font-extrabold uppercase tracking-wider text-slate-900">
