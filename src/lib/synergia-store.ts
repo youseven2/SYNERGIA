@@ -115,6 +115,7 @@ export interface SystemUser {
   fullName: string;
   accessLevel?: "admin" | "estandar";
   mustChangePassword?: boolean;
+  allowedGroups?: string[];
 }
 
 export type PaymentMethod =

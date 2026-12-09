@@ -22,6 +22,7 @@ interface AttendanceControlProps {
   onStateChange: (next: SynergiaState) => void;
   recordedBy: string;
   restrictedAthlete?: AthleteProfile;
+  allowedGroups?: string[] | null;
 }
 
 export function AttendanceControl({
@@ -29,6 +30,7 @@ export function AttendanceControl({
   onStateChange,
   recordedBy,
   restrictedAthlete,
+  allowedGroups,
 }: AttendanceControlProps) {
   const { t } = useI18n();
   const todayKey = (() => {
@@ -331,18 +333,31 @@ export function AttendanceControl({
     validateAndRecord(manualId, "manual");
   }
 
+  const scopedAthletes = useMemo(
+    () =>
+      allowedGroups
+        ? state.athletes.filter((a) => allowedGroups.includes(a.category))
+        : state.athletes,
+    [allowedGroups, state.athletes]
+  );
+
   const visibleRecords = restrictedAthlete
     ? state.attendanceRecords.filter(
         (r) => r.athleteId === restrictedAthlete.athleteId
       )
+    : allowedGroups
+    ? state.attendanceRecords.filter((r) => allowedGroups.includes(r.category))
     : state.attendanceRecords;
 
   const allCategories = useMemo(() => {
-    const extras = state.athletes
+    const extras = scopedAthletes
       .map((a) => a.category)
       .filter((cat) => !CHEER_CATEGORIES.includes(cat as (typeof CHEER_CATEGORIES)[number]));
-    return [...CHEER_CATEGORIES, ...Array.from(new Set(extras))];
-  }, [state.athletes]);
+    const combined = [...CHEER_CATEGORIES, ...Array.from(new Set(extras))];
+    return allowedGroups
+      ? combined.filter((cat) => allowedGroups.includes(cat))
+      : combined;
+  }, [allowedGroups, scopedAthletes]);
 
   const attendedRecordsOnDate = useMemo(() => {
     const map = new Map<string, AttendanceRecord>();
@@ -390,7 +405,7 @@ export function AttendanceControl({
     return allCategories
       .filter((cat) => rollGroupFilter === "TODAS" || cat === rollGroupFilter)
       .map((cat) => {
-        const athletes = state.athletes
+        const athletes = scopedAthletes
           .filter((a) => a.category === cat)
           .filter((a) => {
             if (!q) return true;
@@ -403,11 +418,11 @@ export function AttendanceControl({
         return { category: cat, athletes };
       })
       .filter((g) => g.athletes.length > 0);
-  }, [allCategories, rollGroupFilter, rollSearch, state.athletes]);
+  }, [allCategories, rollGroupFilter, rollSearch, scopedAthletes]);
 
   const reportData = useMemo(() => {
     const rq = reportSearch.trim().toLowerCase();
-    const targetAthletes = state.athletes.filter((a) => {
+    const targetAthletes = scopedAthletes.filter((a) => {
       const matchesCat =
         reportCategory === "TODAS" || a.category === reportCategory;
       if (!matchesCat) return false;
@@ -474,7 +489,7 @@ export function AttendanceControl({
       totalAbsent,
       groupSummary,
     };
-  }, [state.athletes, state.attendanceRecords, reportCategory, reportMonth, reportDate, reportSearch, allCategories]);
+  }, [scopedAthletes, state.attendanceRecords, reportCategory, reportMonth, reportDate, reportSearch, allCategories]);
 
   return (
     <div className="space-y-6">

@@ -224,6 +224,7 @@ export function CoachDashboard({
   const [newSysRole, setNewSysRole] = useState<"Administrador" | "Entrenador">(
     "Entrenador"
   );
+  const [newSysAllowedGroups, setNewSysAllowedGroups] = useState<string[]>([]);
   const [sysUserError, setSysUserError] = useState<string | null>(null);
   const [sysUserSuccess, setSysUserSuccess] = useState<string | null>(null);
   const [editAthleteId, setEditAthleteId] = useState<string | null>(null);
@@ -295,6 +296,10 @@ export function CoachDashboard({
 
   const isCoachOnly =
     currentUser?.role === "Entrenador" && currentUser?.accessLevel !== "admin";
+  const coachAllowedGroups =
+    isCoachOnly && Array.isArray(currentUser?.allowedGroups)
+      ? currentUser.allowedGroups
+      : null;
 
   useEffect(() => {
     if (activeTab === "metricas" || activeTab === "menu") {
@@ -1063,12 +1068,18 @@ export function CoachDashboard({
       .toLowerCase()
       .includes(evalSearch.toLowerCase());
     if (!matchesSearch) return false;
-    if (evalGroupFilter === "TODAS") return true;
     const appGroup = a.assignedCategory || a.evaluation?.category || "";
+    if (coachAllowedGroups && (!appGroup || !coachAllowedGroups.includes(appGroup))) {
+      return false;
+    }
+    if (evalGroupFilter === "TODAS") return true;
     return appGroup === evalGroupFilter;
   });
 
   const filteredRegisteredForEval = state.athletes.filter((a) => {
+    if (coachAllowedGroups && !coachAllowedGroups.includes(a.category)) {
+      return false;
+    }
     const matchesGroup =
       evalGroupFilter === "TODAS" || a.category === evalGroupFilter;
     if (!matchesGroup) return false;
@@ -1581,6 +1592,16 @@ export function CoachDashboard({
       return;
     }
 
+    if (newSysRole === "Entrenador" && newSysAllowedGroups.length === 0) {
+      setSysUserError(
+        t(
+          "Selecciona al menos un grupo que el entrenador pueda visualizar.",
+          "Select at least one group the coach can view."
+        )
+      );
+      return;
+    }
+
     const exists = state.systemUsers.some(
       (u) => u.username.toLowerCase() === cleanUsername
     );
@@ -1601,6 +1622,8 @@ export function CoachDashboard({
       fullName: newSysFullName.trim(),
       accessLevel: newSysRole === "Administrador" ? "admin" : "estandar",
       mustChangePassword: newSysRole === "Entrenador",
+      allowedGroups:
+        newSysRole === "Entrenador" ? newSysAllowedGroups : undefined,
     };
 
     logAndCommit(
@@ -1610,17 +1633,47 @@ export function CoachDashboard({
       },
       "CREACION",
       "Usuarios del Sistema",
-      `Creación de usuario ${created.role}: "${created.username}" (${created.fullName}).`
+      `Creación de usuario ${created.role}: "${created.username}" (${created.fullName})${
+        created.allowedGroups
+          ? ` · Grupos: ${created.allowedGroups.join(", ")}`
+          : ""
+      }.`
     );
 
     setNewSysFullName("");
     setNewSysUsername("");
     setNewSysPassword("");
+    setNewSysAllowedGroups([]);
     setSysUserSuccess(
       t(
-        `Usuario Administrador "${created.username}" (${created.role}) creado correctamente.`,
-        `Administrator user "${created.username}" (${created.role}) created successfully.`
+        `Usuario "${created.username}" (${created.role}) creado correctamente.`,
+        `User "${created.username}" (${created.role}) created successfully.`
       )
+    );
+  }
+
+  function handleToggleCoachAllowedGroup(targetUsername: string, group: string) {
+    const allGroups = Array.from(
+      new Set([
+        ...CHEER_CATEGORIES,
+        ...state.athletes.map((a) => a.category).filter(Boolean),
+      ])
+    );
+    const updatedUsers = state.systemUsers.map((u) => {
+      if (u.username.toLowerCase() !== targetUsername.toLowerCase()) return u;
+      const current = Array.isArray(u.allowedGroups)
+        ? u.allowedGroups
+        : allGroups;
+      const next = current.includes(group)
+        ? current.filter((g) => g !== group)
+        : [...current, group];
+      return { ...u, allowedGroups: next };
+    });
+    logAndCommit(
+      { ...state, systemUsers: updatedUsers },
+      "MODIFICACION",
+      "Usuarios del Sistema",
+      `Actualización de grupos permitidos para @${targetUsername}.`
     );
   }
 
@@ -2872,11 +2925,13 @@ export function CoachDashboard({
                       ...CHEER_CATEGORIES,
                       ...state.athletes.map((a) => a.category).filter(Boolean),
                     ])
-                  ).map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
+                  )
+                    .filter((cat) => !coachAllowedGroups || coachAllowedGroups.includes(cat))
+                    .map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
                 </select>
               </div>
               <input
@@ -3353,6 +3408,9 @@ export function CoachDashboard({
       {/* TAB 4: PERFIL DEL ATLETA Y REPORTES POR GRUPO */}
       {activeTab === "perfil" && (() => {
         const filteredAthletes = state.athletes.filter((a) => {
+          if (coachAllowedGroups && !coachAllowedGroups.includes(a.category)) {
+            return false;
+          }
           const matchCat =
             athleteCategoryFilter === "TODAS" ||
             a.category === athleteCategoryFilter;
@@ -4978,6 +5036,7 @@ export function CoachDashboard({
           state={state}
           onStateChange={onStateChange}
           recordedBy={currentUser?.username ?? "coach"}
+          allowedGroups={coachAllowedGroups}
         />
       )}
 
@@ -5185,7 +5244,9 @@ export function CoachDashboard({
                   }
                   className="mt-1.5 w-full rounded-xl border border-white/15 bg-[#070B14] px-3.5 py-2.5 text-sm text-white focus:border-emerald-400 focus:outline-none"
                 >
-                  <option value="Entrenador">Entrenador (Acceso Admin)</option>
+                  <option value="Entrenador">
+                    {t("Entrenador (Permisos por Grupos)", "Coach (Group Permissions)")}
+                  </option>
                   <option value="Administrador">Administrador (Acceso Total)</option>
                 </select>
               </div>
@@ -5204,6 +5265,80 @@ export function CoachDashboard({
                 />
               </div>
             </div>
+
+            {newSysRole === "Entrenador" && (() => {
+              const availableGroups = Array.from(
+                new Set([
+                  ...CHEER_CATEGORIES,
+                  ...state.athletes.map((a) => a.category).filter(Boolean),
+                ])
+              );
+              return (
+                <div className="rounded-2xl border border-cyan-400/25 bg-[#070B14]/80 p-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-xs font-bold text-cyan-200">
+                        {t(
+                          "Permisos de Grupos a Visualizar *",
+                          "Group Viewing Permissions *"
+                        )}
+                      </p>
+                      <p className="text-[11px] text-slate-400">
+                        {t(
+                          "Marca los recuadros de los grupos que este entrenador podrá ver y gestionar.",
+                          "Check the groups this coach will be able to view and manage."
+                        )}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setNewSysAllowedGroups(availableGroups)}
+                        className="rounded-lg border border-cyan-400/35 bg-cyan-500/15 px-2.5 py-1 text-[10px] font-bold text-cyan-200 hover:bg-cyan-500/25 cursor-pointer"
+                      >
+                        {t("Todos", "All")}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNewSysAllowedGroups([])}
+                        className="rounded-lg border border-white/15 bg-white/5 px-2.5 py-1 text-[10px] font-bold text-slate-300 hover:bg-white/10 cursor-pointer"
+                      >
+                        {t("Ninguno", "None")}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {availableGroups.map((grp) => {
+                      const checked = newSysAllowedGroups.includes(grp);
+                      return (
+                        <label
+                          key={grp}
+                          className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-xs cursor-pointer transition-colors ${
+                            checked
+                              ? "border-cyan-400/50 bg-cyan-500/15 text-white font-semibold"
+                              : "border-white/10 bg-[#0D1322] text-slate-300 hover:border-white/25"
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setNewSysAllowedGroups((prev) =>
+                                prev.includes(grp)
+                                  ? prev.filter((g) => g !== grp)
+                                  : [...prev, grp]
+                              )
+                            }
+                            className="h-4 w-4 accent-cyan-400 rounded cursor-pointer"
+                          />
+                          <span className="truncate">{grp}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })()}
 
             <div>
               <label className="block text-xs font-semibold text-slate-200">
@@ -5249,36 +5384,83 @@ export function CoachDashboard({
             </div>
 
             <div className="space-y-3 max-h-[540px] overflow-y-auto pr-1">
-              {state.systemUsers.map((u) => (
+              {state.systemUsers.map((u) => {
+                const isCoachRole =
+                  u.role === "Entrenador" && u.accessLevel !== "admin";
+                const allGroups = Array.from(
+                  new Set([
+                    ...CHEER_CATEGORIES,
+                    ...state.athletes.map((a) => a.category).filter(Boolean),
+                  ])
+                );
+                return (
                 <div
                   key={u.username}
-                  className="flex items-center justify-between gap-3 rounded-2xl border border-white/10 bg-[#070B14]/85 p-4 text-xs"
+                  className="rounded-2xl border border-white/10 bg-[#070B14]/85 p-4 text-xs space-y-2.5"
                 >
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-bold text-white truncate">
-                        {u.fullName}
-                      </span>
-                      <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
-                        Usuario Administrador ({u.role})
-                      </span>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-bold text-white truncate">
+                          {u.fullName}
+                        </span>
+                        <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
+                          {u.role}
+                        </span>
+                      </div>
+                      <p className="mt-1 font-mono text-amber-300">
+                        Usuario: {u.username}
+                      </p>
                     </div>
-                    <p className="mt-1 font-mono text-amber-300">
-                      Usuario: {u.username}
-                    </p>
+
+                    {!["admin", "felix", "daniela"].includes(u.username.toLowerCase()) && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteSystemUser(u.username)}
+                        className="shrink-0 rounded-lg border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-bold text-rose-300 hover:bg-rose-500/20 cursor-pointer"
+                      >
+                        {t("Eliminar", "Delete")}
+                      </button>
+                    )}
                   </div>
 
-                  {!["admin", "felix", "daniela"].includes(u.username.toLowerCase()) && (
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteSystemUser(u.username)}
-                      className="shrink-0 rounded-lg border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-[11px] font-bold text-rose-300 hover:bg-rose-500/20 cursor-pointer"
-                    >
-                      {t("Eliminar", "Delete")}
-                    </button>
+                  {isCoachRole && (
+                    <div className="border-t border-white/10 pt-2.5 space-y-1.5">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-cyan-300">
+                        {t("Grupos permitidos:", "Allowed groups:")}
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {allGroups.map((grp) => {
+                          const hasGrp =
+                            !Array.isArray(u.allowedGroups) ||
+                            u.allowedGroups.includes(grp);
+                          return (
+                            <label
+                              key={grp}
+                              className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[10px] cursor-pointer ${
+                                hasGrp
+                                  ? "border-cyan-400/40 bg-cyan-500/15 text-cyan-200 font-semibold"
+                                  : "border-white/10 bg-[#0D1322] text-slate-400"
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={hasGrp}
+                                onChange={() =>
+                                  handleToggleCoachAllowedGroup(u.username, grp)
+                                }
+                                className="h-3 w-3 accent-cyan-400 rounded cursor-pointer"
+                              />
+                              <span>{grp}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                    </div>
                   )}
                 </div>
-              ))}
+                );
+              })}
 
               {state.athletes.map((ath) => {
                 const athPay = getAthletePaymentStatus(state, ath);
