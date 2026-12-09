@@ -260,17 +260,6 @@ export function generateEvaluationPdf(app: RegistrationApplication): void {
     doc.text(notesLines, 20, y + 13);
   }
 
-  // Firmas oficiales
-  doc.setDrawColor(100, 116, 139);
-  doc.setLineWidth(0.35);
-  doc.line(22, 266, 88, 266);
-  doc.line(122, 266, 188, 266);
-  doc.setTextColor(51, 65, 85);
-  doc.setFont("helvetica", "bold");
-  doc.setFontSize(8.5);
-  doc.text("Entrenador / Evaluador", 55, 271, { align: "center" });
-  doc.text("Dirección General SYNERGIA ALL STARS", 155, 271, { align: "center" });
-
   drawSynergiaFooter(doc);
 
   const safeName = app.fullName.replace(/[^a-zA-Z0-9_-]/g, "_");
@@ -449,16 +438,14 @@ export function generateAthleteProfilePdf(athlete: AthleteProfile): void {
     172
   );
 
-  // Firmas oficiales centradas
+  // Firma del Representante / Atleta (ubicada encima de las firmas directivas)
   doc.setDrawColor(100, 116, 139);
   doc.setLineWidth(0.35);
-  doc.line(22, 265, 88, 265);
-  doc.line(122, 265, 188, 265);
+  doc.line(68, 238, 142, 238);
   doc.setTextColor(51, 65, 85);
   doc.setFont("helvetica", "bold");
-  doc.setFontSize(8.5);
-  doc.text("Firma del Representante / Atleta", 55, 270, { align: "center" });
-  doc.text("Dirección General SYNERGIA ALL STARS", 155, 270, { align: "center" });
+  doc.setFontSize(8);
+  doc.text("Firma del Representante / Atleta", 105, 242.5, { align: "center" });
 
   drawSynergiaFooter(doc);
 
@@ -666,10 +653,7 @@ export function generateAnalyticsPdf(analytics: AnalyticsState): void {
     });
   }
 
-  doc.setDrawColor(100, 116, 139);
-  doc.line(14, 265, 90, 265);
-  doc.setFontSize(8.5);
-  doc.text("Dirección General · SYNERGIA ALL STARS", 16, 270);
+  drawSynergiaFooter(doc);
 
   doc.save("Reporte_Estadisticas_SYNERGIA.pdf");
 }
