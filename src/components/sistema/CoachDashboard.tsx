@@ -6156,7 +6156,7 @@ export function CoachDashboard({
           <form
             onSubmit={handleAddSpecialCharge}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg rounded-2xl border border-purple-500/40 bg-[#0D1322] p-6 space-y-4 shadow-2xl"
+            className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-2xl border border-purple-500/40 bg-[#0D1322] p-5 sm:p-6 space-y-4 shadow-2xl"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -6266,7 +6266,7 @@ export function CoachDashboard({
                 </button>
               </div>
               {chargeTargetMode === "groups" && (
-                <div className="grid gap-1.5 sm:grid-cols-2 rounded-xl border border-white/10 bg-[#070B14] p-3 max-h-40 overflow-y-auto">
+                <div className="grid gap-1.5 sm:grid-cols-2 rounded-xl border border-white/10 bg-[#070B14] p-3 max-h-32 overflow-y-auto">
                   {Array.from(
                     new Set([
                       ...CHEER_CATEGORIES,
@@ -6331,7 +6331,7 @@ export function CoachDashboard({
               </div>
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="sticky bottom-0 flex justify-end gap-2 bg-[#0D1322] pt-3 pb-1 border-t border-white/10">
               <button
                 type="button"
                 onClick={() => setSpecialChargeModalOpen(false)}
