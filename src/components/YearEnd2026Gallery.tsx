@@ -9,7 +9,7 @@ import {
 import { useI18n } from "@/components/I18nContext";
 
 const DEFAULT_YEAR_END_PHOTOS: YearEndPhoto[] = Array.from(
-  { length: 11 },
+  { length: 86 },
   (_, idx) => ({
     id: `default-cierre-2026-${idx + 1}`,
     imageDataUrl: `/cierre-2026/cierre-${idx + 1}.jpg`,
