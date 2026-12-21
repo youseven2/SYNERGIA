@@ -8,9 +8,19 @@ import {
 } from "@/lib/synergia-store";
 import { useI18n } from "@/components/I18nContext";
 
+const DEFAULT_YEAR_END_PHOTOS: YearEndPhoto[] = Array.from(
+  { length: 11 },
+  (_, idx) => ({
+    id: `default-cierre-2026-${idx + 1}`,
+    imageDataUrl: `/cierre-2026/cierre-${idx + 1}.jpg`,
+    caption: `Cierre de Año 2026 · Momento #${idx + 1}`,
+    createdAt: "2026-12-20T00:00:00.000Z",
+  })
+);
+
 export function YearEnd2026Gallery() {
   const { t } = useI18n();
-  const [photos, setPhotos] = useState<YearEndPhoto[]>([]);
+  const [photos, setPhotos] = useState<YearEndPhoto[]>(DEFAULT_YEAR_END_PHOTOS);
   const [modalOpen, setModalOpen] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
@@ -38,10 +48,10 @@ export function YearEnd2026Gallery() {
   useEffect(() => {
     const raf = requestAnimationFrame(() => {
       const local = loadSynergiaState();
-      setPhotos(local.yearEndPhotos ?? []);
+      setPhotos([...(local.yearEndPhotos ?? []), ...DEFAULT_YEAR_END_PHOTOS]);
       syncSynergiaStateFromServer()
         .then((synced) => {
-          setPhotos(synced.yearEndPhotos ?? []);
+          setPhotos([...(synced.yearEndPhotos ?? []), ...DEFAULT_YEAR_END_PHOTOS]);
         })
         .catch(() => {});
     });
@@ -52,7 +62,7 @@ export function YearEnd2026Gallery() {
     if (!modalOpen) return;
     syncSynergiaStateFromServer(true)
       .then((synced) => {
-        setPhotos(synced.yearEndPhotos ?? []);
+        setPhotos([...(synced.yearEndPhotos ?? []), ...DEFAULT_YEAR_END_PHOTOS]);
       })
       .catch(() => {});
   }, [modalOpen]);
