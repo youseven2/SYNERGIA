@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { PhotoMarquee } from "@/components/PhotoMarquee";
+import { YearEnd2026Gallery } from "@/components/YearEnd2026Gallery";
 import { useI18n } from "@/components/I18nContext";
 import { useDevice } from "@/components/DeviceContext";
 
@@ -272,6 +273,9 @@ export default function HomePage() {
             </div>
           </div>
         </section>
+
+        {/* Cierre de Año 2026 (Módulo + Ventana Flotante) */}
+        <YearEnd2026Gallery />
 
         {/* Cintillo Rotativo de Fotos */}
         <PhotoMarquee />

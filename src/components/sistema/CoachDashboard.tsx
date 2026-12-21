@@ -21,6 +21,7 @@ import {
   SynergiaEvent,
   SynergiaState,
   SystemUser,
+  YearEndPhoto,
   appendAuditLog,
   createRecordId,
   generateAthleteId,
@@ -264,6 +265,8 @@ export function CoachDashboard({
   const [chargeMaxInstallments, setChargeMaxInstallments] = useState<1 | 2 | 3>(1);
   const [chargeTargetMode, setChargeTargetMode] = useState<"general" | "groups">("general");
   const [chargeTargetGroups, setChargeTargetGroups] = useState<string[]>([]);
+  const [yearEndCaption, setYearEndCaption] = useState("");
+  const [yearEndUploading, setYearEndUploading] = useState(false);
   const [specialChargeModalOpen, setSpecialChargeModalOpen] = useState(false);
   const [pendingPaymentsModalOpen, setPendingPaymentsModalOpen] = useState(false);
   const [selectedPendingPaymentId, setSelectedPendingPaymentId] = useState<string | null>(null);
@@ -412,6 +415,83 @@ export function CoachDashboard({
     if (selectedCoachCarnetId === carnet.id) {
       setSelectedCoachCarnetId(null);
     }
+  }
+
+  async function handleUploadYearEndPhotos(e: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? []);
+    if (files.length === 0) return;
+    setYearEndUploading(true);
+    try {
+      const compressImage = (file: File): Promise<string> =>
+        new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error("read failed"));
+          reader.onload = () => {
+            const img = new Image();
+            img.onerror = () => {
+              if (typeof reader.result === "string") resolve(reader.result);
+              else reject(new Error("img failed"));
+            };
+            img.onload = () => {
+              const maxW = 1100;
+              const scale = img.width > maxW ? maxW / img.width : 1;
+              const canvas = document.createElement("canvas");
+              canvas.width = Math.max(1, Math.round(img.width * scale));
+              canvas.height = Math.max(1, Math.round(img.height * scale));
+              const ctx = canvas.getContext("2d");
+              if (!ctx) {
+                resolve(typeof reader.result === "string" ? reader.result : "");
+                return;
+              }
+              ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+              resolve(canvas.toDataURL("image/jpeg", 0.82));
+            };
+            img.src = typeof reader.result === "string" ? reader.result : "";
+          };
+          reader.readAsDataURL(file);
+        });
+
+      const uploaded: YearEndPhoto[] = [];
+      for (const file of files) {
+        const dataUrl = await compressImage(file);
+        if (!dataUrl) continue;
+        uploaded.push({
+          id: createRecordId("ye2026"),
+          imageDataUrl: dataUrl,
+          caption: yearEndCaption.trim() || undefined,
+          uploadedBy: currentUser?.fullName ?? currentUser?.username ?? "admin",
+          createdAt: new Date().toISOString(),
+        });
+      }
+
+      if (uploaded.length > 0) {
+        logAndCommit(
+          {
+            ...state,
+            yearEndPhotos: [...uploaded, ...(state.yearEndPhotos ?? [])],
+          },
+          "CREACION",
+          "Cierre de Año 2026",
+          `Se publicaron ${uploaded.length} foto(s) en la galería Cierre de Año 2026.`
+        );
+        setYearEndCaption("");
+      }
+    } finally {
+      setYearEndUploading(false);
+      e.target.value = "";
+    }
+  }
+
+  function handleDeleteYearEndPhoto(photoId: string) {
+    logAndCommit(
+      {
+        ...state,
+        yearEndPhotos: (state.yearEndPhotos ?? []).filter((p) => p.id !== photoId),
+      },
+      "ELIMINACION",
+      "Cierre de Año 2026",
+      `Foto eliminada de la galería Cierre de Año 2026 (${photoId}).`
+    );
   }
 
   function handleConfirmDeleteEvaluation(e: FormEvent) {
@@ -5048,6 +5128,90 @@ export function CoachDashboard({
                       >
                         {t("Ver Flyer en Ventana", "View Flyer")}
                       </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Galería Pública: Cierre de Año 2026 */}
+          <div className="lg:col-span-2 rounded-3xl border border-amber-400/35 bg-[#0D1322] p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-extrabold text-white">
+                  🎉 {t("Galería Cierre de Año 2026 (Página Principal)", "Year-End Closing 2026 Gallery (Homepage)")}
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  {t(
+                    "Sube las fotos del evento de Cierre de Año 2026 para que todos los padres y atletas puedan verlas en la ventana flotante de la página principal.",
+                    "Upload Year-End 2026 event photos so all parents and athletes can view them in the homepage floating gallery."
+                  )}
+                </p>
+              </div>
+              <span className="rounded-full border border-amber-400/40 bg-amber-400/15 px-3 py-1 text-xs font-bold text-amber-200">
+                {(state.yearEndPhotos ?? []).length} {t("foto(s) publicada(s)", "published photo(s)")}
+              </span>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2 items-end">
+              <div>
+                <label className="block text-xs font-semibold text-slate-200 mb-1">
+                  {t("Descripción / Título (opcional, aplica a la subida)", "Caption / Title (optional)")}
+                </label>
+                <input
+                  type="text"
+                  value={yearEndCaption}
+                  onChange={(e) => setYearEndCaption(e.target.value)}
+                  placeholder={t("Ej. Premiación Mini Titans · Cierre 2026", "e.g. Awards ceremony · Year-End 2026")}
+                  className="w-full rounded-xl border border-white/15 bg-[#070B14] px-3.5 py-2.5 text-sm text-white focus:border-amber-400 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-amber-300 mb-1">
+                  {t("Subir una o varias fotos del evento *", "Upload one or more event photos *")}
+                </label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  disabled={yearEndUploading}
+                  onChange={handleUploadYearEndPhotos}
+                  className="w-full rounded-xl border border-amber-400/35 bg-[#070B14] px-3 py-2 text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-amber-400 file:px-3 file:py-1.5 file:text-xs file:font-extrabold file:text-slate-950 cursor-pointer"
+                />
+              </div>
+            </div>
+
+            {yearEndUploading && (
+              <p className="text-xs font-semibold text-amber-300">
+                {t("Procesando y subiendo fotos...", "Processing and uploading photos...")}
+              </p>
+            )}
+
+            {(state.yearEndPhotos ?? []).length > 0 && (
+              <div className="grid gap-3 grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 pt-2">
+                {(state.yearEndPhotos ?? []).map((photo) => (
+                  <div
+                    key={photo.id}
+                    className="group relative overflow-hidden rounded-xl border border-white/10 bg-[#070B14]"
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={photo.imageDataUrl}
+                      alt={photo.caption || "Cierre 2026"}
+                      className="h-28 w-full object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteYearEndPhoto(photo.id)}
+                      className="absolute top-1.5 right-1.5 rounded-lg bg-rose-600/90 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-rose-500 cursor-pointer"
+                    >
+                      ✕
+                    </button>
+                    {photo.caption && (
+                      <p className="truncate px-2 py-1 text-[10px] text-slate-300">
+                        {photo.caption}
+                      </p>
                     )}
                   </div>
                 ))}

@@ -129,6 +129,11 @@ function mergeConcurrentStates(
       incomingState.dropRequests,
       "id"
     ),
+    yearEndPhotos: mergeArrayByKey(
+      serverState.yearEndPhotos,
+      incomingState.yearEndPhotos,
+      "id"
+    ),
     auditLogs: mergedLogs,
   };
 }

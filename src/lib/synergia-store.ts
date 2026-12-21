@@ -321,6 +321,14 @@ export interface DropRequest {
   status: "pendiente" | "procesada";
 }
 
+export interface YearEndPhoto {
+  id: string;
+  imageDataUrl: string;
+  caption?: string;
+  uploadedBy?: string;
+  createdAt: string;
+}
+
 export interface GroupFeeConfig {
   monthlyFee: number;
   enrollmentFee: number;
@@ -348,6 +356,7 @@ export interface SynergiaState {
   zelleRequests?: ZelleRequest[];
   coachCarnets?: CoachCarnetProfile[];
   dropRequests?: DropRequest[];
+  yearEndPhotos?: YearEndPhoto[];
   _updatedAt?: number;
   _version?: number;
 }
@@ -678,6 +687,9 @@ export function loadSynergiaState(): SynergiaState {
       dropRequests: Array.isArray(parsed.dropRequests)
         ? parsed.dropRequests
         : [],
+      yearEndPhotos: Array.isArray(parsed.yearEndPhotos)
+        ? parsed.yearEndPhotos
+        : [],
       _updatedAt:
         typeof parsed._updatedAt === "number" ? parsed._updatedAt : undefined,
       _version:
@@ -993,6 +1005,9 @@ function normalizeServerState(
     dropRequests: Array.isArray(serverState.dropRequests)
       ? serverState.dropRequests
       : fallback.dropRequests ?? [],
+    yearEndPhotos: Array.isArray(serverState.yearEndPhotos)
+      ? serverState.yearEndPhotos
+      : fallback.yearEndPhotos ?? [],
   };
 }
 
