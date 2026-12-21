@@ -239,15 +239,15 @@ export default function HomePage() {
               {[
                 {
                   label: t("Disciplina Única", "Single Discipline"),
-                  value: "100% Cheer",
+                  value: "Cheer & Dance",
                 },
                 {
                   label: t("Divisiones", "Divisions"),
-                  value: t("Tiny a Open", "Tiny to Open"),
+                  value: t("Desde 5 a 18 en adelante", "Ages 5 to 18+"),
                 },
                 {
                   label: t("Posiciones", "Positions"),
-                  value: "Flyer · Base · Back",
+                  value: t("Flyer · Base · Gimnasia", "Flyer · Base · Gymnastics"),
                 },
                 {
                   label: t("Sistema Interno", "Internal System"),
