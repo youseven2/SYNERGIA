@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   YearEndPhoto,
   loadSynergiaState,
@@ -13,6 +13,27 @@ export function YearEnd2026Gallery() {
   const [photos, setPhotos] = useState<YearEndPhoto[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+
+  // Movimiento lento por la pantalla + soporte de arrastre
+  const [btnPos, setBtnPos] = useState<{ x: number; y: number } | null>(null);
+  const btnRef = useRef<HTMLButtonElement | null>(null);
+  const velocityRef = useRef({ vx: 0.42, vy: -0.28 });
+  const pausedRef = useRef(false);
+  const dragRef = useRef<{
+    dragging: boolean;
+    moved: boolean;
+    startX: number;
+    startY: number;
+    origX: number;
+    origY: number;
+  }>({
+    dragging: false,
+    moved: false,
+    startX: 0,
+    startY: 0,
+    origX: 0,
+    origY: 0,
+  });
 
   useEffect(() => {
     const raf = requestAnimationFrame(() => {
@@ -34,6 +55,62 @@ export function YearEnd2026Gallery() {
         setPhotos(synced.yearEndPhotos ?? []);
       })
       .catch(() => {});
+  }, [modalOpen]);
+
+  // Animación de movimiento lento del botón flotante por la pantalla
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const initRaf = requestAnimationFrame(() => {
+      const btnW = btnRef.current?.offsetWidth ?? 190;
+      const btnH = btnRef.current?.offsetHeight ?? 44;
+      setBtnPos({
+        x: Math.max(16, window.innerWidth - btnW - 24),
+        y: Math.max(80, window.innerHeight - btnH - 24),
+      });
+    });
+
+    let animId = 0;
+    const step = () => {
+      if (!pausedRef.current && !dragRef.current.dragging && !modalOpen) {
+        setBtnPos((prev) => {
+          if (!prev) return prev;
+          const btnW = btnRef.current?.offsetWidth ?? 190;
+          const btnH = btnRef.current?.offsetHeight ?? 44;
+          const minX = 12;
+          const minY = 76;
+          const maxX = Math.max(minX, window.innerWidth - btnW - 12);
+          const maxY = Math.max(minY, window.innerHeight - btnH - 12);
+
+          let nextX = prev.x + velocityRef.current.vx;
+          let nextY = prev.y + velocityRef.current.vy;
+
+          if (nextX <= minX) {
+            nextX = minX;
+            velocityRef.current.vx = Math.abs(velocityRef.current.vx);
+          } else if (nextX >= maxX) {
+            nextX = maxX;
+            velocityRef.current.vx = -Math.abs(velocityRef.current.vx);
+          }
+
+          if (nextY <= minY) {
+            nextY = minY;
+            velocityRef.current.vy = Math.abs(velocityRef.current.vy);
+          } else if (nextY >= maxY) {
+            nextY = maxY;
+            velocityRef.current.vy = -Math.abs(velocityRef.current.vy);
+          }
+
+          return { x: nextX, y: nextY };
+        });
+      }
+      animId = requestAnimationFrame(step);
+    };
+    animId = requestAnimationFrame(step);
+
+    return () => {
+      cancelAnimationFrame(initRaf);
+      cancelAnimationFrame(animId);
+    };
   }, [modalOpen]);
 
   useEffect(() => {
@@ -121,11 +198,74 @@ export function YearEnd2026Gallery() {
         </div>
       </section>
 
-      {/* Botón flotante llamativo */}
+      {/* Botón flotante llamativo con movimiento lento y arrastrable */}
       <button
+        ref={btnRef}
         type="button"
-        onClick={() => setModalOpen(true)}
-        className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full border border-amber-300/60 bg-gradient-to-r from-[#7E3D97] via-[#008C7E] to-amber-500 px-4 py-2.5 text-xs sm:text-sm font-black text-white shadow-2xl shadow-purple-900/50 hover:scale-105 transition-transform cursor-pointer"
+        onMouseEnter={() => {
+          pausedRef.current = true;
+        }}
+        onMouseLeave={() => {
+          pausedRef.current = false;
+        }}
+        onPointerDown={(e) => {
+          if (!btnPos) return;
+          dragRef.current = {
+            dragging: true,
+            moved: false,
+            startX: e.clientX,
+            startY: e.clientY,
+            origX: btnPos.x,
+            origY: btnPos.y,
+          };
+          e.currentTarget.setPointerCapture(e.pointerId);
+        }}
+        onPointerMove={(e) => {
+          if (!dragRef.current.dragging) return;
+          const dx = e.clientX - dragRef.current.startX;
+          const dy = e.clientY - dragRef.current.startY;
+          if (Math.abs(dx) > 5 || Math.abs(dy) > 5) {
+            dragRef.current.moved = true;
+          }
+          const btnW = btnRef.current?.offsetWidth ?? 190;
+          const btnH = btnRef.current?.offsetHeight ?? 44;
+          const maxX = Math.max(12, window.innerWidth - btnW - 12);
+          const maxY = Math.max(76, window.innerHeight - btnH - 12);
+          setBtnPos({
+            x: Math.min(maxX, Math.max(12, dragRef.current.origX + dx)),
+            y: Math.min(maxY, Math.max(76, dragRef.current.origY + dy)),
+          });
+        }}
+        onPointerUp={(e) => {
+          if (!dragRef.current.dragging) return;
+          const wasMoved = dragRef.current.moved;
+          dragRef.current.dragging = false;
+          try {
+            e.currentTarget.releasePointerCapture(e.pointerId);
+          } catch {
+            // ignore
+          }
+          if (!wasMoved) {
+            setModalOpen(true);
+          }
+        }}
+        onClick={() => {
+          if (!dragRef.current.moved) {
+            setModalOpen(true);
+          }
+        }}
+        style={
+          btnPos
+            ? {
+                left: 0,
+                top: 0,
+                transform: `translate3d(${btnPos.x}px, ${btnPos.y}px, 0)`,
+              }
+            : undefined
+        }
+        className={`fixed z-40 inline-flex items-center gap-2 rounded-full border border-amber-300/60 bg-gradient-to-r from-[#7E3D97] via-[#008C7E] to-amber-500 px-4 py-2.5 text-xs sm:text-sm font-black text-white shadow-2xl shadow-purple-900/50 hover:scale-105 transition-transform cursor-grab active:cursor-grabbing select-none touch-none ${
+          btnPos ? "" : "bottom-5 right-5"
+        }`}
       >
         <span className="animate-bounce">🎉</span>
         <span>{t("Cierre de Año 2026", "Year-End 2026")}</span>
