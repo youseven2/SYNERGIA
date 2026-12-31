@@ -41,6 +41,14 @@ import {
   generateEvaluationPdf,
   generatePaymentReceiptPdf,
 } from "@/lib/pdf-report";
+import {
+  ReportPeriodMode,
+  computeGroupReconciliation,
+  generateFullAccountingExcel,
+  generateFullAccountingPdf,
+  generateGroupPaymentsExcel,
+  generateGroupPaymentsPdf,
+} from "@/lib/accounting-reports";
 import { AthleteCarnet } from "@/components/AthleteCarnet";
 import { CoachCarnet } from "@/components/CoachCarnet";
 import { AttendanceControl } from "@/components/sistema/AttendanceControl";
@@ -191,6 +199,11 @@ export function CoachDashboard({
 
   // Contabilidad y Morosos state
   const [accountingMonth, setAccountingMonth] = useState(getCurrentMonthKey());
+  const [auditReportMode, setAuditReportMode] = useState<ReportPeriodMode>("month");
+  const [auditReportYear, setAuditReportYear] = useState(
+    getCurrentMonthKey().slice(0, 4)
+  );
+  const [auditGroupFilter, setAuditGroupFilter] = useState<string>("TODAS");
   const [groupFeesModalOpen, setGroupFeesModalOpen] = useState(false);
   const [groupFeeDrafts, setGroupFeeDrafts] = useState<
     Record<string, { monthlyFee: string; enrollmentFee: string }>
@@ -4095,6 +4108,253 @@ export function CoachDashboard({
               </p>
             </div>
           </div>
+
+          {/* Auditoría Interna Completa y Conciliación por Grupos (Solo Administrador) */}
+          {!isCoachOnly && (() => {
+            const availableYears = Array.from(
+              new Set([
+                getCurrentMonthKey().slice(0, 4),
+                accountingMonth.slice(0, 4),
+                "2025",
+                "2026",
+                "2027",
+                ...state.payments.map((p) => p.monthKey.slice(0, 4)),
+              ])
+            )
+              .filter((y) => /^\d{4}$/.test(y))
+              .sort();
+            const auditScope = {
+              mode: auditReportMode,
+              monthKey: accountingMonth,
+              year: auditReportYear,
+              groupFilter: auditGroupFilter,
+            };
+            const reconciliation = computeGroupReconciliation(state, auditScope);
+            const allGroupOptions = Array.from(
+              new Set([
+                ...CHEER_CATEGORIES,
+                ...state.athletes.map((a) => a.category).filter(Boolean),
+              ])
+            );
+
+            return (
+              <div className="rounded-2xl border border-emerald-400/30 bg-[#0D1322] p-5 space-y-4">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                  <div>
+                    <h3 className="text-sm sm:text-base font-extrabold text-emerald-300">
+                      {t(
+                        "Auditoría Interna y Conciliación por Grupos (PDF / Excel)",
+                        "Internal Audit & Group Reconciliation (PDF / Excel)"
+                      )}
+                    </h3>
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      {t(
+                        "Descarga la contabilidad completa del sistema o el detalle de pagos realizados y faltantes por grupo, por mes o por año completo.",
+                        "Download full system accounting or group-by-group paid vs missing athlete payments by month or full year."
+                      )}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-end gap-2.5">
+                    <div>
+                      <span className="block text-[10px] font-bold text-slate-400 mb-1">
+                        {t("Período del Reporte", "Report Period")}
+                      </span>
+                      <div className="inline-flex rounded-xl border border-white/15 bg-[#070B14] p-0.5">
+                        <button
+                          type="button"
+                          onClick={() => setAuditReportMode("month")}
+                          className={`rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer transition ${
+                            auditReportMode === "month"
+                              ? "bg-emerald-500 text-slate-950"
+                              : "text-slate-300 hover:text-white"
+                          }`}
+                        >
+                          {t("Por Mes", "Monthly")} ({accountingMonth})
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setAuditReportMode("year")}
+                          className={`rounded-lg px-3 py-1.5 text-xs font-bold cursor-pointer transition ${
+                            auditReportMode === "year"
+                              ? "bg-cyan-400 text-slate-950"
+                              : "text-slate-300 hover:text-white"
+                          }`}
+                        >
+                          {t("Año Completo", "Full Year")}
+                        </button>
+                      </div>
+                    </div>
+
+                    {auditReportMode === "year" && (
+                      <div>
+                        <label className="block text-[10px] font-bold text-slate-400 mb-1">
+                          {t("Año", "Year")}
+                        </label>
+                        <select
+                          value={auditReportYear}
+                          onChange={(e) => setAuditReportYear(e.target.value)}
+                          className="rounded-xl border border-white/15 bg-[#070B14] px-3 py-1.5 text-xs font-bold text-white"
+                        >
+                          {availableYears.map((yr) => (
+                            <option key={yr} value={yr}>
+                              {yr}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-400 mb-1">
+                        {t("Filtrar Grupo", "Filter Group")}
+                      </label>
+                      <select
+                        value={auditGroupFilter}
+                        onChange={(e) => setAuditGroupFilter(e.target.value)}
+                        className="max-w-[230px] rounded-xl border border-white/15 bg-[#070B14] px-3 py-1.5 text-xs text-white"
+                      >
+                        <option value="TODAS">
+                          {t("Todos los grupos", "All groups")}
+                        </option>
+                        {allGroupOptions.map((grp) => (
+                          <option key={grp} value={grp}>
+                            {grp}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Botones de Descarga PDF y Excel */}
+                <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                  <button
+                    type="button"
+                    onClick={() => generateFullAccountingPdf(state, auditScope)}
+                    className="rounded-xl border border-amber-400/45 bg-amber-500/15 px-3 py-2.5 text-xs font-extrabold text-amber-200 hover:bg-amber-500/25 cursor-pointer text-left"
+                  >
+                    📄 {t("Contabilidad Completa (PDF)", "Full Accounting (PDF)")}
+                    <span className="block text-[10px] font-normal text-amber-100/75 mt-0.5">
+                      {reconciliation.periodLabel}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => generateFullAccountingExcel(state, auditScope)}
+                    className="rounded-xl border border-emerald-400/45 bg-emerald-500/15 px-3 py-2.5 text-xs font-extrabold text-emerald-200 hover:bg-emerald-500/25 cursor-pointer text-left"
+                  >
+                    📊 {t("Contabilidad Completa (Excel)", "Full Accounting (Excel)")}
+                    <span className="block text-[10px] font-normal text-emerald-100/75 mt-0.5">
+                      {reconciliation.periodLabel} (.xlsx)
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => generateGroupPaymentsPdf(state, auditScope)}
+                    className="rounded-xl border border-cyan-400/45 bg-cyan-500/15 px-3 py-2.5 text-xs font-extrabold text-cyan-200 hover:bg-cyan-500/25 cursor-pointer text-left"
+                  >
+                    📄 {t("Pagos por Grupos (PDF)", "Group Payments (PDF)")}
+                    <span className="block text-[10px] font-normal text-cyan-100/75 mt-0.5">
+                      {t("Realizados y faltantes", "Paid & missing")}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => generateGroupPaymentsExcel(state, auditScope)}
+                    className="rounded-xl border border-purple-400/45 bg-purple-500/20 px-3 py-2.5 text-xs font-extrabold text-purple-200 hover:bg-purple-500/30 cursor-pointer text-left"
+                  >
+                    📊 {t("Pagos por Grupos (Excel)", "Group Payments (Excel)")}
+                    <span className="block text-[10px] font-normal text-purple-100/75 mt-0.5">
+                      {t("Realizados y faltantes (.xlsx)", "Paid & missing (.xlsx)")}
+                    </span>
+                  </button>
+                </div>
+
+                {/* Tabla visual de Conciliación por Grupos (Realizados vs Faltantes) */}
+                <div className="overflow-x-auto rounded-xl border border-white/10 bg-[#070B14]">
+                  <table className="w-full text-left text-xs">
+                    <thead className="border-b border-white/10 bg-white/5 text-[11px] uppercase text-slate-300">
+                      <tr>
+                        <th className="px-3 py-2.5">{t("Grupo", "Group")}</th>
+                        <th className="px-3 py-2.5 text-center">{t("Atletas", "Athletes")}</th>
+                        <th className="px-3 py-2.5 text-right">{t("Esperado", "Expected")}</th>
+                        <th className="px-3 py-2.5 text-right text-emerald-300">{t("Realizado", "Paid")}</th>
+                        <th className="px-3 py-2.5 text-right text-amber-300">{t("Por Verificar", "Pending")}</th>
+                        <th className="px-3 py-2.5 text-right text-rose-300">{t("Faltante", "Missing")}</th>
+                        <th className="px-3 py-2.5 text-right">{t("% Cobro", "Rate")}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-white/5">
+                      {reconciliation.groups.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="px-3 py-4 text-center text-slate-400">
+                            {t("No hay atletas registrados en los grupos seleccionados.", "No athletes found in selected groups.")}
+                          </td>
+                        </tr>
+                      ) : (
+                        reconciliation.groups.map((grp) => (
+                          <tr key={grp.category} className="hover:bg-white/[0.03]">
+                            <td className="px-3 py-2 font-semibold text-white">
+                              {grp.category}
+                              <span className="ml-2 text-[10px] text-slate-400">
+                                (${grp.monthlyFee}/mes)
+                              </span>
+                            </td>
+                            <td className="px-3 py-2 text-center text-slate-300">
+                              {grp.athletesCount}
+                            </td>
+                            <td className="px-3 py-2 text-right font-mono text-slate-200">
+                              ${grp.expectedAmount.toFixed(2)}
+                            </td>
+                            <td className="px-3 py-2 text-right font-mono font-bold text-emerald-400">
+                              ${grp.paidAmount.toFixed(2)}
+                            </td>
+                            <td className="px-3 py-2 text-right font-mono text-amber-300">
+                              ${grp.pendingApprovalAmount.toFixed(2)}
+                            </td>
+                            <td className="px-3 py-2 text-right font-mono font-bold text-rose-400">
+                              ${grp.missingAmount.toFixed(2)}
+                            </td>
+                            <td className="px-3 py-2 text-right font-bold text-cyan-300">
+                              {grp.collectionRate.toFixed(1)}%
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                    {reconciliation.groups.length > 0 && (
+                      <tfoot className="border-t border-white/15 bg-white/5 font-extrabold text-white">
+                        <tr>
+                          <td className="px-3 py-2.5">
+                            {t("TOTAL GENERAL", "GRAND TOTAL")} ({reconciliation.periodLabel})
+                          </td>
+                          <td className="px-3 py-2.5 text-center">
+                            {reconciliation.totalAthletes}
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono">
+                            ${reconciliation.totalExpected.toFixed(2)}
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono text-emerald-400">
+                            ${reconciliation.totalPaid.toFixed(2)}
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono text-amber-300">
+                            ${reconciliation.totalPendingApproval.toFixed(2)}
+                          </td>
+                          <td className="px-3 py-2.5 text-right font-mono text-rose-400">
+                            ${reconciliation.totalMissing.toFixed(2)}
+                          </td>
+                          <td className="px-3 py-2.5 text-right text-cyan-300">
+                            {reconciliation.collectionRate.toFixed(1)}%
+                          </td>
+                        </tr>
+                      </tfoot>
+                    )}
+                  </table>
+                </div>
+              </div>
+            );
+          })()}
 
           {/* Selector de Sub-módulo: Créditos/Abonos vs Débitos/Gastos */}
           <div className="flex flex-wrap gap-2 rounded-2xl border border-white/10 bg-[#0D1322] p-2">

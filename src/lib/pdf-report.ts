@@ -11,7 +11,7 @@ import {
 import { AnalyticsState, formatDuration } from "./analytics-store";
 import { DANIELA_SIGNATURE_PNG, FELIX_SIGNATURE_PNG } from "./pdf-signatures";
 
-function drawSynergiaLetterhead(doc: jsPDF, subtitle: string): void {
+export function drawSynergiaLetterhead(doc: jsPDF, subtitle: string): void {
   // Marco doble ejecutivo de hoja membretada
   doc.setDrawColor(203, 213, 225);
   doc.setLineWidth(0.5);
@@ -71,7 +71,7 @@ function drawSynergiaLetterhead(doc: jsPDF, subtitle: string): void {
   });
 }
 
-function drawSynergiaFooter(doc: jsPDF): void {
+export function drawSynergiaFooter(doc: jsPDF): void {
   // Firmas digitales oficiales (Director/a y Subdirector/a)
   try {
     doc.addImage(DANIELA_SIGNATURE_PNG, "PNG", 40, 249, 36, 16);
