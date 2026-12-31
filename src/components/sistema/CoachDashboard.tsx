@@ -5725,23 +5725,33 @@ export function CoachDashboard({
                 ])
               );
               return (
-                <div className="rounded-2xl border border-cyan-400/25 bg-[#070B14]/80 p-4 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+                <details className="group rounded-2xl border border-cyan-400/25 bg-[#070B14]/80 p-4">
+                  <summary className="flex flex-wrap items-center justify-between gap-2 cursor-pointer list-none select-none">
                     <div>
-                      <p className="text-xs font-bold text-cyan-200">
-                        {t(
-                          "Permisos de Grupos a Visualizar *",
-                          "Group Viewing Permissions *"
-                        )}
+                      <p className="text-xs font-bold text-cyan-200 flex items-center gap-2">
+                        <span>
+                          {t(
+                            "Permisos de Grupos a Visualizar *",
+                            "Group Viewing Permissions *"
+                          )}
+                        </span>
+                        <span className="rounded-full bg-cyan-500/20 px-2 py-0.5 text-[10px] font-bold text-cyan-200">
+                          {newSysAllowedGroups.length}/{availableGroups.length}
+                        </span>
                       </p>
                       <p className="text-[11px] text-slate-400">
                         {t(
-                          "Marca los recuadros de los grupos que este entrenador podrá ver y gestionar.",
-                          "Check the groups this coach will be able to view and manage."
+                          "Haz clic para desplegar y marcar los grupos que este entrenador podrá ver y gestionar.",
+                          "Click to expand and select the groups this coach can view and manage."
                         )}
                       </p>
                     </div>
-                    <div className="flex items-center gap-1.5">
+                    <span className="text-xs font-bold text-cyan-300 transition-transform group-open:rotate-180">
+                      ▼
+                    </span>
+                  </summary>
+                  <div className="mt-3 space-y-3 border-t border-white/10 pt-3">
+                    <div className="flex items-center justify-end gap-1.5">
                       <button
                         type="button"
                         onClick={() => setNewSysAllowedGroups(availableGroups)}
@@ -5757,37 +5767,37 @@ export function CoachDashboard({
                         {t("Ninguno", "None")}
                       </button>
                     </div>
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {availableGroups.map((grp) => {
+                        const checked = newSysAllowedGroups.includes(grp);
+                        return (
+                          <label
+                            key={grp}
+                            className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-xs cursor-pointer transition-colors ${
+                              checked
+                                ? "border-cyan-400/50 bg-cyan-500/15 text-white font-semibold"
+                                : "border-white/10 bg-[#0D1322] text-slate-300 hover:border-white/25"
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() =>
+                                setNewSysAllowedGroups((prev) =>
+                                  prev.includes(grp)
+                                    ? prev.filter((g) => g !== grp)
+                                    : [...prev, grp]
+                                )
+                              }
+                              className="h-4 w-4 accent-cyan-400 rounded cursor-pointer"
+                            />
+                            <span className="truncate">{grp}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
                   </div>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {availableGroups.map((grp) => {
-                      const checked = newSysAllowedGroups.includes(grp);
-                      return (
-                        <label
-                          key={grp}
-                          className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-xs cursor-pointer transition-colors ${
-                            checked
-                              ? "border-cyan-400/50 bg-cyan-500/15 text-white font-semibold"
-                              : "border-white/10 bg-[#0D1322] text-slate-300 hover:border-white/25"
-                          }`}
-                        >
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() =>
-                              setNewSysAllowedGroups((prev) =>
-                                prev.includes(grp)
-                                  ? prev.filter((g) => g !== grp)
-                                  : [...prev, grp]
-                              )
-                            }
-                            className="h-4 w-4 accent-cyan-400 rounded cursor-pointer"
-                          />
-                          <span className="truncate">{grp}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </div>
+                </details>
               );
             })()}
 
@@ -5875,40 +5885,53 @@ export function CoachDashboard({
                     )}
                   </div>
 
-                  {isCoachRole && (
-                    <div className="border-t border-white/10 pt-2.5 space-y-1.5">
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-cyan-300">
-                        {t("Grupos permitidos:", "Allowed groups:")}
-                      </p>
-                      <div className="flex flex-wrap gap-1.5">
-                        {allGroups.map((grp) => {
-                          const hasGrp =
-                            !Array.isArray(u.allowedGroups) ||
-                            u.allowedGroups.includes(grp);
-                          return (
-                            <label
-                              key={grp}
-                              className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[10px] cursor-pointer ${
-                                hasGrp
-                                  ? "border-cyan-400/40 bg-cyan-500/15 text-cyan-200 font-semibold"
-                                  : "border-white/10 bg-[#0D1322] text-slate-400"
-                              }`}
-                            >
-                              <input
-                                type="checkbox"
-                                checked={hasGrp}
-                                onChange={() =>
-                                  handleToggleCoachAllowedGroup(u.username, grp)
-                                }
-                                className="h-3 w-3 accent-cyan-400 rounded cursor-pointer"
-                              />
-                              <span>{grp}</span>
-                            </label>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
+                  {isCoachRole && (() => {
+                    const selectedCount = Array.isArray(u.allowedGroups)
+                      ? u.allowedGroups.length
+                      : allGroups.length;
+                    return (
+                      <details className="group border-t border-white/10 pt-2.5">
+                        <summary className="flex items-center justify-between gap-2 cursor-pointer list-none select-none rounded-lg border border-white/10 bg-[#0D1322]/70 px-2.5 py-1.5 hover:border-cyan-400/35">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-cyan-300 flex items-center gap-2">
+                            <span>{t("Grupos permitidos", "Allowed groups")}</span>
+                            <span className="rounded-full bg-cyan-500/20 px-2 py-0.5 text-[10px] font-extrabold text-cyan-200">
+                              {selectedCount}/{allGroups.length}
+                            </span>
+                          </span>
+                          <span className="text-[10px] font-bold text-cyan-300 transition-transform group-open:rotate-180">
+                            ▼
+                          </span>
+                        </summary>
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {allGroups.map((grp) => {
+                            const hasGrp =
+                              !Array.isArray(u.allowedGroups) ||
+                              u.allowedGroups.includes(grp);
+                            return (
+                              <label
+                                key={grp}
+                                className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[10px] cursor-pointer ${
+                                  hasGrp
+                                    ? "border-cyan-400/40 bg-cyan-500/15 text-cyan-200 font-semibold"
+                                    : "border-white/10 bg-[#0D1322] text-slate-400"
+                                }`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={hasGrp}
+                                  onChange={() =>
+                                    handleToggleCoachAllowedGroup(u.username, grp)
+                                  }
+                                  className="h-3 w-3 accent-cyan-400 rounded cursor-pointer"
+                                />
+                                <span>{grp}</span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </details>
+                    );
+                  })()}
                 </div>
                 );
               })}
