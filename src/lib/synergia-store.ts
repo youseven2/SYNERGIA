@@ -524,8 +524,16 @@ export function generateAthleteId(
   };
 }
 
+function migrateUsername(username: string): string {
+  return (username || "").trim().toLowerCase() === "tflores"
+    ? "tsuchmolin"
+    : username;
+}
+
 function mergeSystemUsers(existing?: SystemUser[]): SystemUser[] {
-  const list = Array.isArray(existing) ? [...existing] : [];
+  const list = Array.isArray(existing)
+    ? existing.map((u) => ({ ...u, username: migrateUsername(u.username) }))
+    : [];
   for (const def of DEFAULT_SYSTEM_USERS) {
     const idx = list.findIndex(
       (u) => u.username.toLowerCase() === def.username.toLowerCase()
@@ -634,6 +642,7 @@ export function loadSynergiaState(): SynergiaState {
       athletes: Array.isArray(parsed.athletes)
         ? parsed.athletes.map((a) => ({
             ...a,
+            username: migrateUsername(a.username),
             fullName: (a.fullName || "").trim().toUpperCase(),
           }))
         : [],
@@ -960,6 +969,7 @@ function normalizeServerState(
     athletes: Array.isArray(serverState.athletes)
       ? serverState.athletes.map((a) => ({
           ...a,
+          username: migrateUsername(a.username),
           fullName: (a.fullName || "").trim().toUpperCase(),
         }))
       : fallback.athletes,

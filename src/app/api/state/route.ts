@@ -148,14 +148,37 @@ async function getStoreFilePath(): Promise<string> {
   }
 }
 
+function migrateRenamedUsers(state: Record<string, unknown>): Record<string, unknown> {
+  const renameList = (arr: unknown) =>
+    Array.isArray(arr)
+      ? arr.map((item) => {
+          if (
+            item &&
+            typeof item === "object" &&
+            typeof (item as Record<string, unknown>).username === "string" &&
+            String((item as Record<string, unknown>).username).trim().toLowerCase() === "tflores"
+          ) {
+            return { ...(item as Record<string, unknown>), username: "tsuchmolin" };
+          }
+          return item;
+        })
+      : arr;
+
+  return {
+    ...state,
+    athletes: renameList(state.athletes),
+    systemUsers: renameList(state.systemUsers),
+  };
+}
+
 async function readStoredState(): Promise<Record<string, unknown> | null> {
   if (globalThis.__synergiaServerState) {
-    return globalThis.__synergiaServerState;
+    return migrateRenamedUsers(globalThis.__synergiaServerState);
   }
   try {
     const filePath = await getStoreFilePath();
     const raw = await fs.readFile(filePath, "utf8");
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const parsed = migrateRenamedUsers(JSON.parse(raw) as Record<string, unknown>);
     globalThis.__synergiaServerState = parsed;
     return parsed;
   } catch {
@@ -215,13 +238,14 @@ export async function POST(req: NextRequest) {
       const currentVersion =
         current && typeof current._version === "number" ? current._version : 0;
 
-      const resolved =
+      const resolved = migrateRenamedUsers(
         current &&
         currentVersion > 0 &&
         baseVersion !== undefined &&
         baseVersion < currentVersion
           ? mergeConcurrentStates(current, rawState)
-          : rawState;
+          : rawState
+      );
 
       const stamped: Record<string, unknown> = {
         ...resolved,
