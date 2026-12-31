@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useI18n } from "@/components/I18nContext";
 
@@ -9,15 +10,17 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
 }
 
-const DISMISS_STORAGE_KEY = "synergia_pwa_prompt_dismissed_until";
-const DISMISS_DURATION_MS = 12 * 60 * 60 * 1000; // 12 horas
+const SEEN_STORAGE_KEY = "synergia_pwa_prompt_seen_v1";
 
 export function PwaManager() {
   const { t } = useI18n();
+  const pathname = usePathname();
+  const isSystemRoute = pathname?.startsWith("/sistema") ?? false;
   const [deferredPrompt, setDeferredPrompt] =
     useState<BeforeInstallPromptEvent | null>(null);
   const [isStandalone, setIsStandalone] = useState(true);
   const [isIOS, setIsIOS] = useState(false);
+  const [hasSeenPrompt, setHasSeenPrompt] = useState(true);
   const [showBanner, setShowBanner] = useState(false);
   const [showIosGuide, setShowIosGuide] = useState(false);
   const [updateAvailable, setUpdateAvailable] = useState(false);
@@ -36,31 +39,24 @@ export function PwaManager() {
       /iphone|ipad|ipod/.test(ua) &&
       !(window as unknown as { MSStream?: unknown }).MSStream;
 
-    const dismissedUntilRaw = window.localStorage.getItem(DISMISS_STORAGE_KEY);
-    const dismissedUntil = dismissedUntilRaw ? Number(dismissedUntilRaw) : 0;
-    const isDismissed = Number.isFinite(dismissedUntil) && Date.now() < dismissedUntil;
+    const alreadySeen = window.localStorage.getItem(SEEN_STORAGE_KEY) === "1";
 
     const raf = requestAnimationFrame(() => {
       setIsStandalone(standalone);
       setIsIOS(iosDevice);
+      setHasSeenPrompt(alreadySeen);
     });
-
-    let iosTimer: number | undefined;
-    if (!standalone && iosDevice && !isDismissed) {
-      iosTimer = window.setTimeout(() => setShowBanner(true), 2200);
-    }
 
     function handleBeforeInstallPrompt(e: Event) {
       e.preventDefault();
       const promptEvent = e as BeforeInstallPromptEvent;
       setDeferredPrompt(promptEvent);
-      if (!standalone && !isDismissed) {
-        setShowBanner(true);
-      }
     }
 
     function handleAppInstalled() {
+      window.localStorage.setItem(SEEN_STORAGE_KEY, "1");
       setIsStandalone(true);
+      setHasSeenPrompt(true);
       setShowBanner(false);
       setShowIosGuide(false);
       setDeferredPrompt(null);
@@ -71,7 +67,6 @@ export function PwaManager() {
 
     return () => {
       cancelAnimationFrame(raf);
-      if (iosTimer !== undefined) window.clearTimeout(iosTimer);
       window.removeEventListener(
         "beforeinstallprompt",
         handleBeforeInstallPrompt
@@ -79,6 +74,20 @@ export function PwaManager() {
       window.removeEventListener("appinstalled", handleAppInstalled);
     };
   }, []);
+
+  // Mostrar el aviso únicamente dentro del sistema (/sistema) y una sola vez por dispositivo
+  useEffect(() => {
+    if (!isSystemRoute || isStandalone || hasSeenPrompt) {
+      const raf = requestAnimationFrame(() => setShowBanner(false));
+      return () => cancelAnimationFrame(raf);
+    }
+    if (!deferredPrompt && !isIOS) return;
+
+    const timer = window.setTimeout(() => {
+      setShowBanner(true);
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [isSystemRoute, isStandalone, hasSeenPrompt, deferredPrompt, isIOS]);
 
   // Registro y actualización automática del Service Worker para mantener la app siempre al día
   useEffect(() => {
@@ -144,11 +153,13 @@ export function PwaManager() {
       setInstalling(true);
       try {
         await deferredPrompt.prompt();
-        const choice = await deferredPrompt.userChoice;
-        if (choice.outcome === "accepted") {
-          setShowBanner(false);
-          setDeferredPrompt(null);
+        await deferredPrompt.userChoice;
+        if (typeof window !== "undefined") {
+          window.localStorage.setItem(SEEN_STORAGE_KEY, "1");
         }
+        setHasSeenPrompt(true);
+        setShowBanner(false);
+        setDeferredPrompt(null);
       } finally {
         setInstalling(false);
       }
@@ -166,11 +177,9 @@ export function PwaManager() {
   function handleDismiss() {
     setShowBanner(false);
     setShowIosGuide(false);
+    setHasSeenPrompt(true);
     if (typeof window !== "undefined") {
-      window.localStorage.setItem(
-        DISMISS_STORAGE_KEY,
-        String(Date.now() + DISMISS_DURATION_MS)
-      );
+      window.localStorage.setItem(SEEN_STORAGE_KEY, "1");
     }
   }
 
@@ -214,8 +223,8 @@ export function PwaManager() {
         </div>
       )}
 
-      {/* Aviso de instalación PWA para Administrador, Entrenador, Atleta o Representante */}
-      {!isStandalone && showBanner && (
+      {/* Aviso de instalación PWA únicamente al iniciar el sistema (/sistema) y una sola vez por dispositivo */}
+      {isSystemRoute && !isStandalone && !hasSeenPrompt && showBanner && (
         <div className="fixed bottom-4 left-4 right-4 sm:right-auto sm:max-w-md z-[85] rounded-2xl border border-cyan-400/40 bg-[#0D1322]/95 p-4 shadow-2xl backdrop-blur-md">
           <div className="flex items-start gap-3">
             <Image
@@ -304,18 +313,6 @@ export function PwaManager() {
         </div>
       )}
 
-      {/* Botón discreto si fue descartado pero el navegador permite instalar */}
-      {!isStandalone && !showBanner && (deferredPrompt || isIOS) && (
-        <button
-          type="button"
-          onClick={() => setShowBanner(true)}
-          className="fixed bottom-4 left-4 z-[80] flex items-center gap-1.5 rounded-full border border-cyan-400/40 bg-[#0D1322]/90 px-3 py-1.5 text-[11px] font-bold text-cyan-200 shadow-lg backdrop-blur-md hover:border-cyan-300 hover:bg-[#131C31] cursor-pointer"
-          title={t("Instalar aplicación SYNERGIA", "Install SYNERGIA app")}
-        >
-          <span>📲</span>
-          <span>{t("Instalar App", "Install App")}</span>
-        </button>
-      )}
     </>
   );
 }
