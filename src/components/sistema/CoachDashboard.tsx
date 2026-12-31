@@ -9,7 +9,6 @@ import {
   AthleteProfile,
   AuditActionType,
   CHEER_CATEGORIES,
-  CHEER_POSITIONS,
   CoachCarnetProfile,
   DebitCategory,
   DropRequest,
@@ -246,9 +245,6 @@ export function CoachDashboard({
   const [editAthPassword, setEditAthPassword] = useState("");
   const [editAthCategory, setEditAthCategory] = useState<AthleteProfile["category"]>(
     CHEER_CATEGORIES[0]
-  );
-  const [editAthPosition, setEditAthPosition] = useState<AthleteProfile["position"]>(
-    CHEER_POSITIONS[0]
   );
   const [promoteCategory, setPromoteCategory] = useState<string>(CHEER_CATEGORIES[0]);
   const [deleteConfirmAth, setDeleteConfirmAth] = useState<AthleteProfile | null>(null);
@@ -1815,7 +1811,6 @@ export function CoachDashboard({
     setEditAthUsername(ath.username);
     setEditAthPassword(ath.password);
     setEditAthCategory(ath.category);
-    setEditAthPosition(ath.position);
   }
 
   function handleSaveEditAthleteUser(e: FormEvent) {
@@ -1865,14 +1860,13 @@ export function CoachDashboard({
                 username: cleanUser,
                 password: cleanPass,
                 category: editAthCategory,
-                position: editAthPosition,
               }
             : a
         ),
       },
       "MODIFICACION",
       "Usuarios del Sistema",
-      `Modificación de atleta estándar (${editAthleteId}) · usuario "${cleanUser}", grupo "${editAthCategory}", posición "${editAthPosition}".`
+      `Modificación de atleta estándar (${editAthleteId}) · usuario "${cleanUser}", grupo "${editAthCategory}".`
     );
     setEditAthleteId(null);
     setSysUserSuccess(
@@ -6044,24 +6038,6 @@ export function CoachDashboard({
                               {CHEER_CATEGORIES.map((c) => (
                                 <option key={c} value={c}>
                                   {c}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                          <label className="space-y-1 text-[11px] text-slate-300">
-                            <span>{t("Posición", "Position")}</span>
-                            <select
-                              value={editAthPosition}
-                              onChange={(e) =>
-                                setEditAthPosition(
-                                  e.target.value as AthleteProfile["position"]
-                                )
-                              }
-                              className="w-full rounded-lg border border-white/15 bg-[#0D1322] px-2.5 py-1.5 text-xs text-white"
-                            >
-                              {CHEER_POSITIONS.map((p) => (
-                                <option key={p} value={p}>
-                                  {p}
                                 </option>
                               ))}
                             </select>
