@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import { get, put } from "@vercel/blob";
 import { promises as fs } from "fs";
 import path from "path";
+
+const BLOB_PATHNAME = "synergia-state.json";
 
 declare global {
   var __synergiaServerState: Record<string, unknown> | undefined;
@@ -172,6 +175,28 @@ function migrateRenamedUsers(state: Record<string, unknown>): Record<string, unk
 }
 
 async function readStoredState(): Promise<Record<string, unknown> | null> {
+  if (process.env.BLOB_READ_WRITE_TOKEN) {
+    try {
+      const blobRes = await get(BLOB_PATHNAME, {
+        access: "private",
+        useCache: false,
+      });
+      if (blobRes && blobRes.statusCode === 200 && blobRes.stream) {
+        const raw = await new Response(blobRes.stream).text();
+        if (raw.trim()) {
+          const parsed = migrateRenamedUsers(
+            JSON.parse(raw) as Record<string, unknown>
+          );
+          globalThis.__synergiaServerState = parsed;
+          return parsed;
+        }
+      }
+      return null;
+    } catch {
+      // Fallback to local/memory if blob is temporarily unreachable or not yet created
+    }
+  }
+
   if (globalThis.__synergiaServerState) {
     return migrateRenamedUsers(globalThis.__synergiaServerState);
   }
@@ -188,6 +213,19 @@ async function readStoredState(): Promise<Record<string, unknown> | null> {
 
 async function writeStoredState(data: Record<string, unknown>): Promise<void> {
   globalThis.__synergiaServerState = data;
+  if (process.env.BLOB_READ_WRITE_TOKEN) {
+    try {
+      await put(BLOB_PATHNAME, JSON.stringify(data), {
+        access: "private",
+        addRandomSuffix: false,
+        allowOverwrite: true,
+        contentType: "application/json",
+      });
+      return;
+    } catch {
+      // Fallback to local filesystem if blob write fails
+    }
+  }
   try {
     const filePath = await getStoreFilePath();
     await fs.writeFile(filePath, JSON.stringify(data), "utf8");
@@ -241,8 +279,7 @@ export async function POST(req: NextRequest) {
       const resolved = migrateRenamedUsers(
         current &&
         currentVersion > 0 &&
-        baseVersion !== undefined &&
-        baseVersion < currentVersion
+        (baseVersion === undefined || baseVersion < currentVersion)
           ? mergeConcurrentStates(current, rawState)
           : rawState
       );
