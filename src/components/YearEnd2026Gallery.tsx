@@ -23,6 +23,7 @@ export function YearEnd2026Gallery() {
   const [photos, setPhotos] = useState<YearEndPhoto[]>(DEFAULT_YEAR_END_PHOTOS);
   const [modalOpen, setModalOpen] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [isIPhone, setIsIPhone] = useState(false);
 
   // Movimiento lento por la pantalla + soporte de arrastre
   const [btnPos, setBtnPos] = useState<{ x: number; y: number } | null>(null);
@@ -47,6 +48,10 @@ export function YearEnd2026Gallery() {
 
   useEffect(() => {
     const raf = requestAnimationFrame(() => {
+      if (typeof window !== "undefined") {
+        const ua = window.navigator.userAgent;
+        setIsIPhone(/iPhone|iPod/i.test(ua));
+      }
       const local = loadSynergiaState();
       setPhotos([...(local.yearEndPhotos ?? []), ...DEFAULT_YEAR_END_PHOTOS]);
       syncSynergiaStateFromServer()
@@ -67,9 +72,9 @@ export function YearEnd2026Gallery() {
       .catch(() => {});
   }, [modalOpen]);
 
-  // Animación de movimiento lento del botón flotante por la pantalla
+  // Animación de movimiento lento del botón flotante por la pantalla (estático en iPhone)
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined" || isIPhone) return;
     const initRaf = requestAnimationFrame(() => {
       const btnW = btnRef.current?.offsetWidth ?? 190;
       const btnH = btnRef.current?.offsetHeight ?? 44;
@@ -121,7 +126,7 @@ export function YearEnd2026Gallery() {
       cancelAnimationFrame(initRaf);
       cancelAnimationFrame(animId);
     };
-  }, [modalOpen]);
+  }, [modalOpen, isIPhone]);
 
   useEffect(() => {
     if (lightboxIndex === null) return;
@@ -208,18 +213,18 @@ export function YearEnd2026Gallery() {
         </div>
       </section>
 
-      {/* Botón flotante llamativo con movimiento lento y arrastrable */}
+      {/* Botón flotante: estático y visible en iPhone; con movimiento lento y arrastrable en otros dispositivos */}
       <button
         ref={btnRef}
         type="button"
         onMouseEnter={() => {
-          pausedRef.current = true;
+          if (!isIPhone) pausedRef.current = true;
         }}
         onMouseLeave={() => {
-          pausedRef.current = false;
+          if (!isIPhone) pausedRef.current = false;
         }}
         onPointerDown={(e) => {
-          if (!btnPos) return;
+          if (isIPhone || !btnPos) return;
           dragRef.current = {
             dragging: true,
             moved: false,
@@ -231,7 +236,7 @@ export function YearEnd2026Gallery() {
           e.currentTarget.setPointerCapture(e.pointerId);
         }}
         onPointerMove={(e) => {
-          if (!dragRef.current.dragging) return;
+          if (isIPhone || !dragRef.current.dragging) return;
           const dx = e.clientX - dragRef.current.startX;
           const dy = e.clientY - dragRef.current.startY;
           if (Math.abs(dx) > 5 || Math.abs(dy) > 5) {
@@ -247,6 +252,7 @@ export function YearEnd2026Gallery() {
           });
         }}
         onPointerUp={(e) => {
+          if (isIPhone) return;
           if (!dragRef.current.dragging) return;
           const wasMoved = dragRef.current.moved;
           dragRef.current.dragging = false;
@@ -260,12 +266,12 @@ export function YearEnd2026Gallery() {
           }
         }}
         onClick={() => {
-          if (!dragRef.current.moved) {
+          if (isIPhone || !dragRef.current.moved) {
             setModalOpen(true);
           }
         }}
         style={
-          btnPos
+          !isIPhone && btnPos
             ? {
                 left: 0,
                 top: 0,
@@ -273,11 +279,15 @@ export function YearEnd2026Gallery() {
               }
             : undefined
         }
-        className={`fixed z-40 inline-flex items-center gap-2 rounded-full border border-amber-300/60 bg-gradient-to-r from-[#7E3D97] via-[#008C7E] to-amber-500 px-4 py-2.5 text-xs sm:text-sm font-black text-white shadow-2xl shadow-purple-900/50 hover:scale-105 transition-transform cursor-grab active:cursor-grabbing select-none touch-none ${
-          btnPos ? "" : "bottom-5 right-5"
+        className={`fixed z-40 inline-flex items-center gap-2 rounded-full border border-amber-300/60 bg-gradient-to-r from-[#7E3D97] via-[#008C7E] to-amber-500 px-3.5 py-2 sm:px-4 sm:py-2.5 text-xs sm:text-sm font-black text-white shadow-2xl shadow-purple-900/50 select-none ${
+          isIPhone
+            ? "bottom-4 left-4 cursor-pointer"
+            : `hover:scale-105 transition-transform cursor-grab active:cursor-grabbing touch-none ${
+                btnPos ? "" : "bottom-5 right-5"
+              }`
         }`}
       >
-        <span className="animate-bounce">🎉</span>
+        <span className={isIPhone ? "" : "animate-bounce"}>🎉</span>
         <span>{t("Cierre de Año 2026", "Year-End 2026")}</span>
         {photos.length > 0 && (
           <span className="rounded-full bg-black/35 px-2 py-0.5 text-[11px] font-extrabold text-amber-200">

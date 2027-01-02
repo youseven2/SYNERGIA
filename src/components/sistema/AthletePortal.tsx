@@ -122,7 +122,17 @@ export function AthletePortal({
     Boolean(athlete.acceptedWaiver)
   );
   const [fileError, setFileError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [savedSuccess, setSavedSuccess] = useState(false);
+
+  function clearFieldError(key: string) {
+    setFieldErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  }
 
   // Módulo de Pagos state
   const currentMonth = getCurrentMonthKey();
@@ -575,6 +585,7 @@ export function AthletePortal({
     reader.onload = () => {
       if (typeof reader.result === "string") {
         setPhotoDataUrl(reader.result);
+        clearFieldError("photoDataUrl");
       }
     };
     reader.readAsDataURL(file);
@@ -597,9 +608,11 @@ export function AthletePortal({
         if (target === "athleteDoc") {
           setAthleteIdDocName(file.name);
           setAthleteIdDocDataUrl(reader.result);
+          clearFieldError("athleteIdDocDataUrl");
         } else {
           setRepIdDocName(file.name);
           setRepIdDocDataUrl(reader.result);
+          clearFieldError("repIdDocDataUrl");
         }
       }
     };
@@ -615,12 +628,74 @@ export function AthletePortal({
   function handleSaveProfile(e: FormEvent) {
     e.preventDefault();
     setFileError(null);
-    if (!acceptedTerms || !acceptedWaiver) {
+    setSavedSuccess(false);
+
+    const errors: Record<string, string> = {};
+    if (!fullName.trim()) {
+      errors.fullName = "Nombre Completo y Apellido del Deportista";
+    }
+    if (!birthDate.trim()) {
+      errors.birthDate = "Fecha de Nacimiento";
+    }
+    if (!age.trim() || Number(age) < 1) {
+      errors.age = "Edad";
+    }
+    if (hasMedicalCondition && !medicalConditionDetail.trim()) {
+      errors.medicalConditionDetail = "Detalle de condición médica o lesión";
+    }
+    if (hasAllergies && !allergiesDetail.trim()) {
+      errors.allergiesDetail = "Detalle de medicamentos a los que es alérgico";
+    }
+    if (!repName.trim()) {
+      errors.repName = "Nombre y apellido del Representante";
+    }
+    if (!repDocumentId.trim()) {
+      errors.repDocumentId = "Cédula de Identidad del Representante";
+    }
+    if (!clubJoinDate.trim()) {
+      errors.clubJoinDate = "Fecha de Ingreso al Club";
+    }
+    if (!repPhone.trim()) {
+      errors.repPhone = "Número de Contacto Principal";
+    }
+    if (!repSecondaryPhone.trim()) {
+      errors.repSecondaryPhone = "Número de Contacto Secundario";
+    }
+    if (!homeAddress.trim()) {
+      errors.homeAddress = "Dirección de vivienda del atleta";
+    }
+    if (!athleteIdDocDataUrl) {
+      errors.athleteIdDocDataUrl =
+        "Foto partida de nacimiento o cédula del deportista";
+    }
+    if (!photoDataUrl) {
+      errors.photoDataUrl = "Foto tipo carnet del deportista (fondo blanco)";
+    }
+    if (!repIdDocDataUrl) {
+      errors.repIdDocDataUrl = "Foto cédula del representante";
+    }
+    if (!acceptedTerms) {
+      errors.acceptedTerms = "Aceptar Términos y Condiciones";
+    }
+    if (!acceptedWaiver) {
+      errors.acceptedWaiver = "Aceptar Relevo de Responsabilidad";
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors);
       setFileError(
-        "Debes aceptar los Términos y Condiciones y el Relevo de Responsabilidad para formalizar tu inscripción."
+        `No se pudo guardar aún. Faltan ${Object.keys(errors).length} campo(s) obligatorio(s) marcados en rojo.`
       );
+      const firstKey = Object.keys(errors)[0];
+      if (typeof document !== "undefined") {
+        document
+          .getElementById(`field-${firstKey}`)
+          ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
       return;
     }
+
+    setFieldErrors({});
     const parsedAge = Math.max(1, Number(age) || athlete.age || 10);
     onUpdateAthlete({
       ...athlete,
@@ -1322,6 +1397,7 @@ export function AthletePortal({
       {/* Formulario oficial de formalización del atleta */}
       <form
         onSubmit={handleSaveProfile}
+        noValidate
         className="rounded-3xl border border-white/10 bg-[#0D1322] p-5 sm:p-8 space-y-6"
       >
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1365,44 +1441,78 @@ export function AthletePortal({
         </div>
 
         <div className="grid gap-5 sm:grid-cols-2">
-          <div className="sm:col-span-2">
+          <div id="field-fullName" className="sm:col-span-2">
             <label className="block text-sm font-semibold text-slate-200">
               Nombre Completo y Apellido del Deportista *
             </label>
             <input
               type="text"
-              required
               value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              className="mt-1.5 w-full rounded-xl border border-white/15 bg-[#070B14] px-4 py-3 text-sm text-white focus:border-emerald-400 focus:outline-none"
+              onChange={(e) => {
+                setFullName(e.target.value);
+                clearFieldError("fullName");
+              }}
+              className={`mt-1.5 w-full rounded-xl border bg-[#070B14] px-4 py-3 text-sm text-white focus:outline-none ${
+                fieldErrors.fullName
+                  ? "border-rose-500 ring-2 ring-rose-500/30"
+                  : "border-white/15 focus:border-emerald-400"
+              }`}
             />
+            {fieldErrors.fullName && (
+              <p className="mt-1 text-xs font-bold text-rose-400">
+                ⚠ Falta completar este campo obligatorio.
+              </p>
+            )}
           </div>
 
-          <div>
+          <div id="field-birthDate">
             <label className="block text-sm font-semibold text-slate-200">
               Fecha de Nacimiento *
             </label>
             <input
               type="date"
-              required
               value={birthDate}
-              onChange={(e) => handleBirthDateChange(e.target.value)}
-              className="mt-1.5 w-full rounded-xl border border-white/15 bg-[#070B14] px-4 py-3 text-sm text-white [color-scheme:dark] focus:border-emerald-400 focus:outline-none"
+              onChange={(e) => {
+                handleBirthDateChange(e.target.value);
+                clearFieldError("birthDate");
+                clearFieldError("age");
+              }}
+              className={`mt-1.5 w-full rounded-xl border bg-[#070B14] px-4 py-3 text-sm text-white [color-scheme:dark] focus:outline-none ${
+                fieldErrors.birthDate
+                  ? "border-rose-500 ring-2 ring-rose-500/30"
+                  : "border-white/15 focus:border-emerald-400"
+              }`}
             />
+            {fieldErrors.birthDate && (
+              <p className="mt-1 text-xs font-bold text-rose-400">
+                ⚠ Falta indicar la fecha de nacimiento.
+              </p>
+            )}
           </div>
 
-          <div>
+          <div id="field-age">
             <label className="block text-sm font-semibold text-slate-200">
               Edad *
             </label>
             <input
               type="number"
               min={1}
-              required
               value={age}
-              onChange={(e) => setAge(e.target.value)}
-              className="mt-1.5 w-full rounded-xl border border-white/15 bg-[#070B14] px-4 py-3 text-sm text-white focus:border-emerald-400 focus:outline-none"
+              onChange={(e) => {
+                setAge(e.target.value);
+                clearFieldError("age");
+              }}
+              className={`mt-1.5 w-full rounded-xl border bg-[#070B14] px-4 py-3 text-sm text-white focus:outline-none ${
+                fieldErrors.age
+                  ? "border-rose-500 ring-2 ring-rose-500/30"
+                  : "border-white/15 focus:border-emerald-400"
+              }`}
             />
+            {fieldErrors.age && (
+              <p className="mt-1 text-xs font-bold text-rose-400">
+                ⚠ Falta indicar una edad válida.
+              </p>
+            )}
           </div>
 
           <div>
@@ -1463,17 +1573,28 @@ export function AthletePortal({
               </label>
             </div>
             {hasMedicalCondition && (
-              <div>
+              <div id="field-medicalConditionDetail">
                 <label className="block text-xs font-semibold text-amber-300">
                   Si la respuesta anterior fue SÍ, por favor especifique el diagnóstico, si requiere medicación y las recomendaciones que debe conocer el club *
                 </label>
                 <textarea
                   rows={2}
-                  required
                   value={medicalConditionDetail}
-                  onChange={(e) => setMedicalConditionDetail(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-white/15 bg-[#070B14] px-4 py-2.5 text-sm text-white focus:border-emerald-400 focus:outline-none"
+                  onChange={(e) => {
+                    setMedicalConditionDetail(e.target.value);
+                    clearFieldError("medicalConditionDetail");
+                  }}
+                  className={`mt-1.5 w-full rounded-xl border bg-[#070B14] px-4 py-2.5 text-sm text-white focus:outline-none ${
+                    fieldErrors.medicalConditionDetail
+                      ? "border-rose-500 ring-2 ring-rose-500/30"
+                      : "border-white/15 focus:border-emerald-400"
+                  }`}
                 />
+                {fieldErrors.medicalConditionDetail && (
+                  <p className="mt-1 text-xs font-bold text-rose-400">
+                    ⚠ Falta especificar el diagnóstico o detalle médico.
+                  </p>
+                )}
               </div>
             )}
           </div>
@@ -1506,106 +1627,190 @@ export function AthletePortal({
               </label>
             </div>
             {hasAllergies && (
-              <div>
+              <div id="field-allergiesDetail">
                 <label className="block text-xs font-semibold text-amber-300">
                   Si la respuesta anterior fue SÍ, por favor especifique a cuáles medicamentos *
                 </label>
                 <input
                   type="text"
-                  required
                   value={allergiesDetail}
-                  onChange={(e) => setAllergiesDetail(e.target.value)}
-                  className="mt-1.5 w-full rounded-xl border border-white/15 bg-[#070B14] px-4 py-2.5 text-sm text-white focus:border-emerald-400 focus:outline-none"
+                  onChange={(e) => {
+                    setAllergiesDetail(e.target.value);
+                    clearFieldError("allergiesDetail");
+                  }}
+                  className={`mt-1.5 w-full rounded-xl border bg-[#070B14] px-4 py-2.5 text-sm text-white focus:outline-none ${
+                    fieldErrors.allergiesDetail
+                      ? "border-rose-500 ring-2 ring-rose-500/30"
+                      : "border-white/15 focus:border-emerald-400"
+                  }`}
                 />
+                {fieldErrors.allergiesDetail && (
+                  <p className="mt-1 text-xs font-bold text-rose-400">
+                    ⚠ Falta especificar a cuáles medicamentos es alérgico.
+                  </p>
+                )}
               </div>
             )}
           </div>
 
           {/* Datos del Representante */}
-          <div className="sm:col-span-2">
+          <div id="field-repName" className="sm:col-span-2">
             <label className="block text-sm font-semibold text-slate-200">
               Nombre y apellido del Representante (si el deportista es menor de edad) o sus datos personales si es mayor de edad *
             </label>
             <input
               type="text"
-              required
               value={repName}
-              onChange={(e) => setRepName(e.target.value)}
-              className="mt-1.5 w-full rounded-xl border border-white/15 bg-[#070B14] px-4 py-3 text-sm text-white focus:border-emerald-400 focus:outline-none"
+              onChange={(e) => {
+                setRepName(e.target.value);
+                clearFieldError("repName");
+              }}
+              className={`mt-1.5 w-full rounded-xl border bg-[#070B14] px-4 py-3 text-sm text-white focus:outline-none ${
+                fieldErrors.repName
+                  ? "border-rose-500 ring-2 ring-rose-500/30"
+                  : "border-white/15 focus:border-emerald-400"
+              }`}
             />
+            {fieldErrors.repName && (
+              <p className="mt-1 text-xs font-bold text-rose-400">
+                ⚠ Falta completar el nombre del representante o personal.
+              </p>
+            )}
           </div>
 
-          <div>
+          <div id="field-repDocumentId">
             <label className="block text-sm font-semibold text-slate-200">
               Cédula de Identidad del Representante (o personal si es mayor de edad) *
             </label>
             <input
               type="text"
-              required
               value={repDocumentId}
-              onChange={(e) => setRepDocumentId(e.target.value)}
-              className="mt-1.5 w-full rounded-xl border border-white/15 bg-[#070B14] px-4 py-3 text-sm text-white focus:border-emerald-400 focus:outline-none"
+              onChange={(e) => {
+                setRepDocumentId(e.target.value);
+                clearFieldError("repDocumentId");
+              }}
+              className={`mt-1.5 w-full rounded-xl border bg-[#070B14] px-4 py-3 text-sm text-white focus:outline-none ${
+                fieldErrors.repDocumentId
+                  ? "border-rose-500 ring-2 ring-rose-500/30"
+                  : "border-white/15 focus:border-emerald-400"
+              }`}
             />
+            {fieldErrors.repDocumentId && (
+              <p className="mt-1 text-xs font-bold text-rose-400">
+                ⚠ Falta indicar la cédula de identidad.
+              </p>
+            )}
           </div>
 
-          <div>
+          <div id="field-clubJoinDate">
             <label className="block text-sm font-semibold text-slate-200">
               Fecha de Ingreso al Club *
             </label>
             <input
               type="date"
-              required
               value={clubJoinDate}
-              onChange={(e) => setClubJoinDate(e.target.value)}
-              className="mt-1.5 w-full rounded-xl border border-white/15 bg-[#070B14] px-4 py-3 text-sm text-white [color-scheme:dark] focus:border-emerald-400 focus:outline-none"
+              onChange={(e) => {
+                setClubJoinDate(e.target.value);
+                clearFieldError("clubJoinDate");
+              }}
+              className={`mt-1.5 w-full rounded-xl border bg-[#070B14] px-4 py-3 text-sm text-white [color-scheme:dark] focus:outline-none ${
+                fieldErrors.clubJoinDate
+                  ? "border-rose-500 ring-2 ring-rose-500/30"
+                  : "border-white/15 focus:border-emerald-400"
+              }`}
             />
+            {fieldErrors.clubJoinDate && (
+              <p className="mt-1 text-xs font-bold text-rose-400">
+                ⚠ Falta indicar la fecha de ingreso al club.
+              </p>
+            )}
           </div>
 
-          <div>
+          <div id="field-repPhone">
             <label className="block text-sm font-semibold text-slate-200">
               Número de Contacto Principal del Representante (o personal) *
             </label>
             <input
               type="tel"
-              required
               value={repPhone}
-              onChange={(e) => setRepPhone(e.target.value)}
+              onChange={(e) => {
+                setRepPhone(e.target.value);
+                clearFieldError("repPhone");
+              }}
               placeholder="+58 414 000 0000"
-              className="mt-1.5 w-full rounded-xl border border-white/15 bg-[#070B14] px-4 py-3 text-sm text-white focus:border-emerald-400 focus:outline-none"
+              className={`mt-1.5 w-full rounded-xl border bg-[#070B14] px-4 py-3 text-sm text-white focus:outline-none ${
+                fieldErrors.repPhone
+                  ? "border-rose-500 ring-2 ring-rose-500/30"
+                  : "border-white/15 focus:border-emerald-400"
+              }`}
             />
+            {fieldErrors.repPhone && (
+              <p className="mt-1 text-xs font-bold text-rose-400">
+                ⚠ Falta indicar el número de contacto principal.
+              </p>
+            )}
           </div>
 
-          <div>
+          <div id="field-repSecondaryPhone">
             <label className="block text-sm font-semibold text-slate-200">
               Número de Contacto Secundario del Representante (o personal) *
             </label>
             <input
               type="tel"
-              required
               value={repSecondaryPhone}
-              onChange={(e) => setRepSecondaryPhone(e.target.value)}
+              onChange={(e) => {
+                setRepSecondaryPhone(e.target.value);
+                clearFieldError("repSecondaryPhone");
+              }}
               placeholder="+58 424 000 0000"
-              className="mt-1.5 w-full rounded-xl border border-white/15 bg-[#070B14] px-4 py-3 text-sm text-white focus:border-emerald-400 focus:outline-none"
+              className={`mt-1.5 w-full rounded-xl border bg-[#070B14] px-4 py-3 text-sm text-white focus:outline-none ${
+                fieldErrors.repSecondaryPhone
+                  ? "border-rose-500 ring-2 ring-rose-500/30"
+                  : "border-white/15 focus:border-emerald-400"
+              }`}
             />
+            {fieldErrors.repSecondaryPhone && (
+              <p className="mt-1 text-xs font-bold text-rose-400">
+                ⚠ Falta indicar el número de contacto secundario.
+              </p>
+            )}
           </div>
 
-          <div className="sm:col-span-2">
+          <div id="field-homeAddress" className="sm:col-span-2">
             <label className="block text-sm font-semibold text-slate-200">
               Dirección de vivienda del atleta *
             </label>
             <input
               type="text"
-              required
               value={homeAddress}
-              onChange={(e) => setHomeAddress(e.target.value)}
+              onChange={(e) => {
+                setHomeAddress(e.target.value);
+                clearFieldError("homeAddress");
+              }}
               placeholder="Urbanización / Calle / Edificio o Casa / Ciudad"
-              className="mt-1.5 w-full rounded-xl border border-white/15 bg-[#070B14] px-4 py-3 text-sm text-white focus:border-emerald-400 focus:outline-none"
+              className={`mt-1.5 w-full rounded-xl border bg-[#070B14] px-4 py-3 text-sm text-white focus:outline-none ${
+                fieldErrors.homeAddress
+                  ? "border-rose-500 ring-2 ring-rose-500/30"
+                  : "border-white/15 focus:border-emerald-400"
+              }`}
             />
+            {fieldErrors.homeAddress && (
+              <p className="mt-1 text-xs font-bold text-rose-400">
+                ⚠ Falta indicar la dirección de vivienda.
+              </p>
+            )}
           </div>
 
           {/* Documentos requeridos (máx 10 MB) */}
           <div className="sm:col-span-2 grid gap-4 sm:grid-cols-3 rounded-2xl border border-white/10 bg-[#070B14]/60 p-4">
-            <div>
+            <div
+              id="field-athleteIdDocDataUrl"
+              className={`rounded-xl p-2 transition-colors ${
+                fieldErrors.athleteIdDocDataUrl
+                  ? "border border-rose-500 bg-rose-500/10"
+                  : ""
+              }`}
+            >
               <label className="block text-xs font-bold text-slate-200">
                 Foto partida de nacimiento o cédula del deportista *
               </label>
@@ -1615,7 +1820,6 @@ export function AthletePortal({
               <input
                 type="file"
                 accept="image/*,.pdf,.doc,.docx"
-                required={!athleteIdDocDataUrl}
                 onChange={(e) => handleDocUpload(e, "athleteDoc")}
                 className="mt-2 w-full text-xs text-slate-300 file:mr-2 file:rounded-lg file:border-0 file:bg-white/15 file:px-2.5 file:py-1.5 file:text-xs file:font-bold file:text-white"
               />
@@ -1624,9 +1828,21 @@ export function AthletePortal({
                   ✓ {athleteIdDocName}
                 </p>
               )}
+              {fieldErrors.athleteIdDocDataUrl && (
+                <p className="mt-1 text-[11px] font-bold text-rose-400">
+                  ⚠ Falta adjuntar este documento.
+                </p>
+              )}
             </div>
 
-            <div>
+            <div
+              id="field-photoDataUrl"
+              className={`rounded-xl p-2 transition-colors ${
+                fieldErrors.photoDataUrl
+                  ? "border border-rose-500 bg-rose-500/10"
+                  : ""
+              }`}
+            >
               <label className="block text-xs font-bold text-amber-300">
                 Foto tipo carnet del deportista (fondo blanco) *
               </label>
@@ -1636,7 +1852,6 @@ export function AthletePortal({
               <input
                 type="file"
                 accept="image/*"
-                required={!photoDataUrl}
                 onChange={handlePhotoUpload}
                 className="mt-2 w-full text-xs text-slate-300 file:mr-2 file:rounded-lg file:border-0 file:bg-emerald-500 file:px-2.5 file:py-1.5 file:text-xs file:font-bold file:text-slate-950"
               />
@@ -1645,9 +1860,21 @@ export function AthletePortal({
                   ✓ Foto carnet cargada
                 </p>
               )}
+              {fieldErrors.photoDataUrl && (
+                <p className="mt-1 text-[11px] font-bold text-rose-400">
+                  ⚠ Falta adjuntar la foto tipo carnet.
+                </p>
+              )}
             </div>
 
-            <div>
+            <div
+              id="field-repIdDocDataUrl"
+              className={`rounded-xl p-2 transition-colors ${
+                fieldErrors.repIdDocDataUrl
+                  ? "border border-rose-500 bg-rose-500/10"
+                  : ""
+              }`}
+            >
               <label className="block text-xs font-bold text-slate-200">
                 Foto cédula del representante (o personal) *
               </label>
@@ -1657,13 +1884,17 @@ export function AthletePortal({
               <input
                 type="file"
                 accept="image/*,.pdf,.doc,.docx"
-                required={!repIdDocDataUrl}
                 onChange={(e) => handleDocUpload(e, "repDoc")}
                 className="mt-2 w-full text-xs text-slate-300 file:mr-2 file:rounded-lg file:border-0 file:bg-white/15 file:px-2.5 file:py-1.5 file:text-xs file:font-bold file:text-white"
               />
               {repIdDocName && (
                 <p className="mt-1 text-[10px] text-emerald-300 truncate">
                   ✓ {repIdDocName}
+                </p>
+              )}
+              {fieldErrors.repIdDocDataUrl && (
+                <p className="mt-1 text-[11px] font-bold text-rose-400">
+                  ⚠ Falta adjuntar la cédula del representante.
                 </p>
               )}
             </div>
@@ -1686,16 +1917,30 @@ export function AthletePortal({
               Con el fin de garantizar la continuidad de las actividades deportivas, se establece que la mensualidad deberá ser cancelada en su totalidad durante los doce meses del año, incluyendo los meses de agosto y diciembre. Estos pagos contribuyen a cubrir los costos operativos del club durante todo el año.
             </li>
           </ol>
-          <label className="flex items-center gap-2.5 pt-2 text-sm font-bold text-white cursor-pointer">
+          <label
+            id="field-acceptedTerms"
+            className={`flex items-center gap-2.5 pt-2 text-sm font-bold cursor-pointer rounded-xl p-2 ${
+              fieldErrors.acceptedTerms
+                ? "border border-rose-500 bg-rose-500/10 text-rose-300"
+                : "text-white"
+            }`}
+          >
             <input
               type="checkbox"
-              required
               checked={acceptedTerms}
-              onChange={(e) => setAcceptedTerms(e.target.checked)}
+              onChange={(e) => {
+                setAcceptedTerms(e.target.checked);
+                clearFieldError("acceptedTerms");
+              }}
               className="h-4 w-4 accent-[#00B7A4]"
             />
             He leído y acepto los Términos y Condiciones *
           </label>
+          {fieldErrors.acceptedTerms && (
+            <p className="text-xs font-bold text-rose-400">
+              ⚠ Debes marcar que aceptas los Términos y Condiciones.
+            </p>
+          )}
         </div>
 
         {/* RELEVO DE RESPONSABILIDAD */}
@@ -1709,21 +1954,55 @@ export function AthletePortal({
           <p>
             Certifico que conozco los riesgos y responsabilidades, y que mi representado(a) está en la capacidad de practicar esta disciplina deportiva, y que la misma es voluntaria.
           </p>
-          <label className="flex items-center gap-2.5 pt-2 text-sm font-bold text-white cursor-pointer">
+          <label
+            id="field-acceptedWaiver"
+            className={`flex items-center gap-2.5 pt-2 text-sm font-bold cursor-pointer rounded-xl p-2 ${
+              fieldErrors.acceptedWaiver
+                ? "border border-rose-500 bg-rose-500/10 text-rose-300"
+                : "text-white"
+            }`}
+          >
             <input
               type="checkbox"
-              required
               checked={acceptedWaiver}
-              onChange={(e) => setAcceptedWaiver(e.target.checked)}
+              onChange={(e) => {
+                setAcceptedWaiver(e.target.checked);
+                clearFieldError("acceptedWaiver");
+              }}
               className="h-4 w-4 accent-[#7E3D97]"
             />
             He leído y acepto el Relevo de Responsabilidad del Club *
           </label>
+          {fieldErrors.acceptedWaiver && (
+            <p className="text-xs font-bold text-rose-400">
+              ⚠ Debes marcar que aceptas el Relevo de Responsabilidad.
+            </p>
+          )}
         </div>
 
-        {fileError && (
-          <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-200">
-            {fileError}
+        {(fileError || Object.keys(fieldErrors).length > 0) && (
+          <div className="rounded-xl border border-rose-500/50 bg-rose-500/15 p-4 text-xs text-rose-200 space-y-2">
+            <p className="font-extrabold text-rose-300">
+              ⚠ {fileError || "Faltan campos obligatorios por completar:"}
+            </p>
+            {Object.keys(fieldErrors).length > 0 && (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {Object.entries(fieldErrors).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() =>
+                      document
+                        .getElementById(`field-${key}`)
+                        ?.scrollIntoView({ behavior: "smooth", block: "center" })
+                    }
+                    className="rounded-lg border border-rose-400/50 bg-rose-500/20 px-2.5 py-1 text-[11px] font-bold text-rose-100 hover:bg-rose-500/35 cursor-pointer"
+                  >
+                    Ir a: {label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
