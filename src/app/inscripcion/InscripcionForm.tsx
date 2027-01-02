@@ -32,6 +32,8 @@ export function InscripcionForm() {
   const [phone, setPhone] = useState("");
   const [notes, setNotes] = useState("");
   const [submittedCode, setSubmittedCode] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   function sanitizeVePhoneLocal(raw: string): string {
     let digits = raw.replace(/\D/g, "");
@@ -47,40 +49,53 @@ export function InscripcionForm() {
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (age === null) return;
+    if (age === null || submitting) return;
+    setSubmitting(true);
+    setSubmitError(null);
 
-    const trackingCode = `SAS-${Math.floor(100000 + Math.random() * 900000)}`;
-    const formattedRepPhone = repPhone.trim() ? `+58${repPhone.trim()}` : "";
-    const formattedAthletePhone = phone.trim() ? `+58${phone.trim()}` : "";
+    try {
+      const trackingCode = `SAS-${Math.floor(100000 + Math.random() * 900000)}`;
+      const formattedRepPhone = repPhone.trim() ? `+58${repPhone.trim()}` : "";
+      const formattedAthletePhone = phone.trim() ? `+58${phone.trim()}` : "";
 
-    const newApp: RegistrationApplication = {
-      id: `app-${Date.now()}`,
-      trackingCode,
-      createdAt: new Date().toISOString(),
-      birthDate,
-      age,
-      isMinor,
-      isUnderNine,
-      repName: isMinor ? repName.trim() : undefined,
-      repDocumentId: isMinor ? repDocumentId.trim() : undefined,
-      repRelationship: isMinor ? repRelationship : undefined,
-      repPhone: isMinor ? formattedRepPhone : undefined,
-      repEmail: isMinor ? repEmail.trim() : undefined,
-      fullName: fullName.trim().toUpperCase(),
-      documentId: effectiveAthleteDocumentId.trim(),
-      email: (isMinor ? repEmail : email).trim(),
-      phone: isMinor ? formattedRepPhone : formattedAthletePhone,
-      notes: notes.trim(),
-      status: "nuevo",
-    };
+      const newApp: RegistrationApplication = {
+        id: `app-${Date.now()}`,
+        trackingCode,
+        createdAt: new Date().toISOString(),
+        birthDate,
+        age,
+        isMinor,
+        isUnderNine,
+        repName: isMinor ? repName.trim() : undefined,
+        repDocumentId: isMinor ? repDocumentId.trim() : undefined,
+        repRelationship: isMinor ? repRelationship : undefined,
+        repPhone: isMinor ? formattedRepPhone : undefined,
+        repEmail: isMinor ? repEmail.trim() : undefined,
+        fullName: fullName.trim().toUpperCase(),
+        documentId: effectiveAthleteDocumentId.trim(),
+        email: (isMinor ? repEmail : email).trim(),
+        phone: isMinor ? formattedRepPhone : formattedAthletePhone,
+        notes: notes.trim(),
+        status: "nuevo",
+      };
 
-    const state = await syncSynergiaStateFromServer(true);
-    await saveSynergiaState({
-      ...state,
-      applications: [newApp, ...state.applications],
-    });
+      const state = await syncSynergiaStateFromServer(true);
+      const saved = await saveSynergiaState({
+        ...state,
+        applications: [newApp, ...state.applications],
+      });
 
-    setSubmittedCode(trackingCode);
+      if (!saved) {
+        setSubmitError(
+          "No se pudo conectar con el servidor en la nube. Verifica tu conexión a internet e intenta nuevamente."
+        );
+        return;
+      }
+
+      setSubmittedCode(trackingCode);
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   function resetForm() {
@@ -501,6 +516,12 @@ export function InscripcionForm() {
         </div>
       </div>
 
+      {submitError && (
+        <div className="rounded-xl border border-rose-500/40 bg-rose-500/15 p-3 text-xs font-semibold text-rose-200">
+          ⚠ {submitError}
+        </div>
+      )}
+
       <div className="flex flex-col-reverse sm:flex-row items-center justify-between gap-4 pt-2">
         <Link
           href="/"
@@ -510,9 +531,10 @@ export function InscripcionForm() {
         </Link>
         <button
           type="submit"
-          className="w-full sm:w-auto rounded-xl bg-amber-400 px-7 py-3.5 text-sm font-bold text-slate-950 shadow-lg shadow-amber-400/20 hover:bg-amber-300 transition-all cursor-pointer"
+          disabled={submitting}
+          className="w-full sm:w-auto rounded-xl bg-amber-400 px-7 py-3.5 text-sm font-bold text-slate-950 shadow-lg shadow-amber-400/20 hover:bg-amber-300 disabled:opacity-60 transition-all cursor-pointer"
         >
-          Enviar Solicitud
+          {submitting ? "Guardando en la nube..." : "Enviar Solicitud"}
         </button>
       </div>
     </form>

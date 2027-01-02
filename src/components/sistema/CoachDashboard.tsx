@@ -2151,6 +2151,21 @@ export function CoachDashboard({
           )}
           <button
             type="button"
+            onClick={() => {
+              syncSynergiaStateFromServer(true)
+                .then((synced) => onStateChange(synced))
+                .catch(() => {});
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/35 bg-emerald-500/10 px-3 py-2 text-xs font-bold text-emerald-300 hover:bg-emerald-500/20 transition-colors cursor-pointer"
+            title={t("Sincronizar datos desde la nube ahora", "Sync cloud data now")}
+          >
+            <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+            <span>
+              {t("En vivo", "Live")} · v{state._version ?? 1}
+            </span>
+          </button>
+          <button
+            type="button"
             onClick={onLogout}
             className="rounded-xl border border-white/15 px-4 py-2 text-xs font-semibold text-slate-300 hover:bg-white/5 hover:text-white transition-colors cursor-pointer"
           >

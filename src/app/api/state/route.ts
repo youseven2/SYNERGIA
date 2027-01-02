@@ -3,6 +3,9 @@ import { get, put } from "@vercel/blob";
 import { promises as fs } from "fs";
 import path from "path";
 
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
+
 const BLOB_PATHNAME = "synergia-state.json";
 
 declare global {
