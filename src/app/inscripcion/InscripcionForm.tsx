@@ -74,8 +74,8 @@ export function InscripcionForm() {
       status: "nuevo",
     };
 
-    const state = await syncSynergiaStateFromServer();
-    saveSynergiaState({
+    const state = await syncSynergiaStateFromServer(true);
+    await saveSynergiaState({
       ...state,
       applications: [newApp, ...state.applications],
     });

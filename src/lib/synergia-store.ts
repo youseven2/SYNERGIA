@@ -1043,8 +1043,8 @@ function compactStateForUpload(state: SynergiaState): SynergiaState {
   };
 }
 
-export function saveSynergiaState(state: SynergiaState): void {
-  if (typeof window === "undefined") return;
+export function saveSynergiaState(state: SynergiaState): Promise<SynergiaState | null> {
+  if (typeof window === "undefined") return Promise.resolve(null);
   const normalizedAthletes = state.athletes.map((a) => ({
     ...a,
     fullName: (a.fullName || "").trim().toUpperCase(),
@@ -1060,14 +1060,13 @@ export function saveSynergiaState(state: SynergiaState): void {
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(stamped));
 
   pendingSaveCount += 1;
-  writeQueue = writeQueue.then(async () => {
+  const task = writeQueue.then(async (): Promise<SynergiaState | null> => {
     try {
       const postPayload = async (payloadState: SynergiaState) =>
         fetch("/api/state", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           cache: "no-store",
-          keepalive: true,
           body: JSON.stringify({ state: payloadState, baseVersion }),
         });
 
@@ -1090,14 +1089,19 @@ export function saveSynergiaState(state: SynergiaState): void {
           }
           window.localStorage.setItem(STORAGE_KEY, JSON.stringify(authoritative));
           notifyStateListeners(authoritative);
+          return authoritative;
         }
       }
+      return null;
     } catch {
       // ignore network error; localStorage retains optimistic copy
+      return null;
     } finally {
       pendingSaveCount = Math.max(0, pendingSaveCount - 1);
     }
   });
+  writeQueue = task.then(() => undefined);
+  return task;
 }
 
 export async function syncSynergiaStateFromServer(
@@ -1139,6 +1143,7 @@ export async function syncSynergiaStateFromServer(
       lastKnownServerVersion = merged._version;
     }
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
+    notifyStateListeners(merged);
     return merged;
   } catch {
     return local;
